@@ -1,14 +1,16 @@
-import { Injectable, signal, computed } from '@angular/core';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { environment } from '../../../environments/environment';
-import { AuthResponse, Profile, AppError, UserCard } from '../models/auth.models';
+import { Injectable, Inject, Optional, OnDestroy, signal, computed } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
+import { AuthResponse, Profile, AppError, UserCard } from '../models/auth.models';
+import { AUTH_PROVIDER, AuthProvider, AuthUser } from '../ports/auth-provider.port';
+import { SupabaseAuthAdapter } from '../adapters/supabase-auth.adapter';
+import { apiFetch } from '../utils/api-client.util';
 
 @Injectable({
   providedIn: 'root',
 })
-export class AuthService {
-  private supabase: SupabaseClient;
+export class AuthService implements OnDestroy {
+  private readonly authProvider: AuthProvider;
+  private authSubscription?: { unsubscribe: () => void };
 
   // CACHE: BehaviorSubject y Signals guardan el estado actual del perfil
   private currentUserSubject = new BehaviorSubject<Profile | null>(null);
@@ -22,23 +24,11 @@ export class AuthService {
   public authInitialized = signal<boolean>(false);
 
   private lastFetchedProfileId: string | null = null;
-  private lastFetchedTime: number = 0;
 
-  constructor() {
-    this.supabase = createClient(
-      environment.supabaseUrl,
-      environment.supabaseKey,
-      {
-        auth: {
-          lock: async (name, acquireTimeout, fn) => {
-            return await fn();
-          }
-        }
-      }
-    );
+  constructor(@Optional() @Inject(AUTH_PROVIDER) injectedProvider?: AuthProvider) {
+    this.authProvider = injectedProvider ?? new SupabaseAuthAdapter();
 
-    // Escuchamos los cambios en el estado de autenticación
-    this.supabase.auth.onAuthStateChange((event, session) => {
+    this.authSubscription = this.authProvider.onAuthStateChange((_event, session) => {
       if (session?.user) {
         if (this.lastFetchedProfileId === session.user.id) {
           return;
@@ -50,18 +40,18 @@ export class AuthService {
         const baseProfile = this.mapUserToProfile(session.user, session.access_token);
         this.currentUserSubject.next(baseProfile);
         this.currentUserSignal.set(baseProfile);
-
-        const now = Date.now();
         this.lastFetchedProfileId = session.user.id;
-        this.lastFetchedTime = now;
 
         this.getUserProfile(session.user.id)
           .then(({ user: dbProfile, error }) => {
             if (dbProfile && !error) {
-              const enrichedProfile = {
+              const authoritativeRole = String(
+                dbProfile.role || baseProfile.role || 'CLIENTE',
+              ).toUpperCase();
+              const enrichedProfile: Profile = {
                 ...baseProfile,
                 ...dbProfile,
-                role: baseProfile.role
+                role: authoritativeRole,
               };
               this.currentUserSubject.next(enrichedProfile);
               this.currentUserSignal.set(enrichedProfile);
@@ -77,12 +67,17 @@ export class AuthService {
             this.authInitializedSubject.next(true);
           });
       } else {
+        this.lastFetchedProfileId = null;
         this.currentUserSubject.next(null);
         this.currentUserSignal.set(null);
         this.authInitialized.set(true);
         this.authInitializedSubject.next(true);
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.authSubscription?.unsubscribe();
   }
 
   public get currentUserValue(): Profile | null {
@@ -93,22 +88,26 @@ export class AuthService {
     try {
       const payloadBase64 = token.split('.')[1];
       const decoded = JSON.parse(atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')));
-      return decoded.app_metadata?.role || decoded.user_metadata?.role || 'CLIENTE';
-    } catch (e) {
+      const rawRole = decoded.app_metadata?.role ?? decoded.role;
+      return typeof rawRole === 'string' && rawRole.trim()
+        ? rawRole.trim().toUpperCase()
+        : 'CLIENTE';
+    } catch {
       return 'CLIENTE';
     }
   }
 
-  private mapUserToProfile(user: any, token?: string): Profile {
+  private mapUserToProfile(user: AuthUser, token?: string): Profile {
     const rawRole = token
       ? this.getRoleFromToken(token)
-      : (user.app_metadata?.['role'] || user.user_metadata?.['role'] || 'CLIENTE');
+      : (user.app_metadata?.['role'] || 'CLIENTE');
+
     return {
       id: user.id || '',
       email: user.email || '',
       first_name: user.user_metadata?.['first_name'] || '',
       last_name: user.user_metadata?.['last_name'] || '',
-      role: String(rawRole).toUpperCase(),
+      role: String(rawRole || 'CLIENTE').trim().toUpperCase(),
       default_node_id: user.user_metadata?.['default_node_id'] || undefined,
     };
   }
@@ -177,15 +176,12 @@ export class AuthService {
     lastName: string,
   ): Promise<AuthResponse> {
     try {
-      const { data, error } = await this.supabase.auth.signUp({
+      const { user, error } = await this.authProvider.signUp({
         email,
         password,
-        options: {
-          data: {
-            first_name: firstName,
-            last_name: lastName,
-            role: 'CLIENTE',
-          },
+        data: {
+          first_name: firstName,
+          last_name: lastName,
         },
       });
 
@@ -194,11 +190,11 @@ export class AuthService {
       }
 
       const profile: Profile = {
-        id: data.user?.id || '',
-        email: data.user?.email || '',
-        first_name: data.user?.user_metadata?.['first_name'] || firstName,
-        last_name: data.user?.user_metadata?.['last_name'] || lastName,
-        role: data.user?.user_metadata?.['role'] || 'CLIENTE',
+        id: user?.id || '',
+        email: user?.email || email,
+        first_name: user?.user_metadata?.['first_name'] || firstName,
+        last_name: user?.user_metadata?.['last_name'] || lastName,
+        role: 'CLIENTE',
       };
 
       return { user: profile, error: null };
@@ -216,19 +212,33 @@ export class AuthService {
 
   async login(email: string, password: string): Promise<AuthResponse> {
     try {
-      const { data, error } = await this.supabase.auth.signInWithPassword({
+      const { user, session, error } = await this.authProvider.signInWithPassword({
         email,
         password,
       });
 
-      if (error) {
+      if (error || !user) {
         return { user: null, error: this.mapError(error) };
       }
 
-      const profile = this.mapUserToProfile(data.user, data.session?.access_token);
-      this.currentUserSubject.next(profile);
-      this.currentUserSignal.set(profile);
-      return { user: profile, error: null };
+      const baseProfile = this.mapUserToProfile(user, session?.access_token);
+      this.currentUserSubject.next(baseProfile);
+      this.currentUserSignal.set(baseProfile);
+      this.lastFetchedProfileId = user.id;
+
+      const { user: dbProfile, error: profileErr } = await this.getUserProfile(user.id);
+      if (dbProfile && !profileErr) {
+        const merged: Profile = {
+          ...baseProfile,
+          ...dbProfile,
+          role: String(dbProfile.role || baseProfile.role || 'CLIENTE').toUpperCase(),
+        };
+        this.currentUserSubject.next(merged);
+        this.currentUserSignal.set(merged);
+        return { user: merged, error: null };
+      }
+
+      return { user: baseProfile, error: null };
     } catch (err) {
       return {
         user: null,
@@ -242,90 +252,61 @@ export class AuthService {
   }
 
   async getUserProfile(userId: string): Promise<AuthResponse> {
-    try {
-      const token = await this.getSessionToken();
-      if (!token) {
-        return {
-          user: null,
-          error: { code: 'auth/no-session', message: 'No hay sesión de autenticación activa.' }
-        };
-      }
-
-      const isCurrentUser = userId === this.currentUserSubject.value?.id;
-      const url = userId && !isCurrentUser ? `${environment.apiUrl}/profiles/${userId}` : `${environment.apiUrl}/profiles/me`;
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: await this.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        return {
-          user: null,
-          error: { code: 'api/error', message: errData.message || 'Error al obtener el perfil del servidor.' }
-        };
-      }
-
-      const dbProfile = await response.json() as Profile;
-      return { user: dbProfile, error: null };
-    } catch (err) {
+    const token = await this.getSessionToken();
+    if (!token) {
       return {
         user: null,
-        error: {
-          code: 'api/unexpected',
-          message: 'Error al obtener el perfil del servidor.',
-          originalError: err,
-        },
+        error: { code: 'auth/no-session', message: 'No hay sesión de autenticación activa.' },
       };
     }
+
+    const isCurrentUser = userId === this.currentUserSubject.value?.id;
+    const path = userId && !isCurrentUser ? `/profiles/${userId}` : '/profiles/me';
+
+    const { data, error } = await apiFetch<Profile>(path, {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener el perfil del servidor.',
+    });
+
+    return { user: data, error };
   }
 
-  async updateProfile(dto: { first_name?: string; last_name?: string; default_node_id?: string }): Promise<AuthResponse> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/profiles/me`, {
-        method: 'PATCH',
-        headers: await this.getHeaders(),
-        body: JSON.stringify(dto),
-      });
+  async updateProfile(dto: {
+    first_name?: string;
+    last_name?: string;
+    default_node_id?: string;
+  }): Promise<AuthResponse> {
+    const token = await this.getSessionToken();
+    const { data, error } = await apiFetch<Profile>('/profiles/me', {
+      method: 'PATCH',
+      token,
+      body: dto,
+      defaultErrorMessage: 'Error al actualizar el perfil.',
+    });
 
-      if (!response.ok) {
-        const errData = await response.json();
-        return { user: null, error: { code: 'api/error', message: errData.message || 'Error al actualizar el perfil.' } };
-      }
-
-      const updatedProfile = await response.json() as Profile;
-
-      this.currentUserSubject.next(updatedProfile);
-      this.currentUserSignal.set(updatedProfile);
-
-      return { user: updatedProfile, error: null };
-    } catch (err) {
-      return {
-        user: null,
-        error: {
-          code: 'api/unexpected',
-          message: 'Error de red al actualizar el perfil.',
-          originalError: err,
-        },
-      };
+    if (error || !data) {
+      return { user: null, error };
     }
+
+    this.currentUserSubject.next(data);
+    this.currentUserSignal.set(data);
+    return { user: data, error: null };
   }
 
   async logout(): Promise<void> {
-    await this.supabase.auth.signOut();
+    await this.authProvider.signOut();
+    this.lastFetchedProfileId = null;
     this.currentUserSubject.next(null);
     this.currentUserSignal.set(null);
-    this.lastFetchedProfileId = null;
-    this.lastFetchedTime = 0;
   }
 
   async getSession() {
-    return this.supabase.auth.getSession();
+    return this.authProvider.getSession();
   }
 
   async getSessionToken(): Promise<string> {
-    const { data } = await this.supabase.auth.getSession();
+    const { data } = await this.authProvider.getSession();
     return data.session?.access_token || '';
   }
 
@@ -342,7 +323,7 @@ export class AuthService {
 
   async verifyOtp(email: string, token: string): Promise<AuthResponse> {
     try {
-      const { data, error } = await this.supabase.auth.verifyOtp({
+      const { user, session, error } = await this.authProvider.verifyOtp({
         email,
         token,
         type: 'signup',
@@ -352,14 +333,18 @@ export class AuthService {
         return { user: null, error: this.mapError(error) };
       }
 
-      if (data.user) {
-        const profile = this.mapUserToProfile(data.user, data.session?.access_token);
+      if (user) {
+        const profile = this.mapUserToProfile(user, session?.access_token);
+        this.lastFetchedProfileId = user.id;
         this.currentUserSubject.next(profile);
         this.currentUserSignal.set(profile);
         return { user: profile, error: null };
       }
 
-      return { user: null, error: { code: 'auth/unexpected', message: 'No se pudo obtener el usuario.' } };
+      return {
+        user: null,
+        error: { code: 'auth/unexpected', message: 'No se pudo obtener el usuario.' },
+      };
     } catch (err) {
       return {
         user: null,
@@ -372,60 +357,53 @@ export class AuthService {
     }
   }
 
-  async listSavedCards(): Promise<{ data: UserCard[] | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/profiles/cards`, {
-        method: 'GET',
-        headers: await this.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al obtener tus tarjetas guardadas.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as UserCard[], error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al obtener tarjetas guardadas.', originalError: err } };
-    }
+  async listSavedCards(): Promise<{ data: UserCard[] | null; error: AppError | null }> {
+    const token = await this.getSessionToken();
+    return await apiFetch<UserCard[]>('/profiles/cards', {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener tus tarjetas guardadas.',
+    });
   }
 
-  async addSavedCard(cardToken: string): Promise<{ data: UserCard | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/profiles/cards`, {
-        method: 'POST',
-        headers: await this.getHeaders(),
-        body: JSON.stringify({ token: cardToken }),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al guardar la tarjeta.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as UserCard, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al guardar la tarjeta.', originalError: err } };
-    }
+  async addSavedCard(cardToken: string): Promise<{ data: UserCard | null; error: AppError | null }> {
+    const token = await this.getSessionToken();
+    return await apiFetch<UserCard>('/profiles/cards', {
+      method: 'POST',
+      token,
+      body: { token: cardToken },
+      defaultErrorMessage: 'Error al guardar la tarjeta.',
+    });
   }
 
-  async deleteSavedCard(cardId: string): Promise<{ success: boolean, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/profiles/cards/${cardId}`, {
-        method: 'DELETE',
-        headers: await this.getHeaders(),
-      });
+  async deleteSavedCard(cardId: string): Promise<{ success: boolean; error: AppError | null }> {
+    const token = await this.getSessionToken();
+    const { error } = await apiFetch(`/profiles/cards/${cardId}`, {
+      method: 'DELETE',
+      token,
+      defaultErrorMessage: 'Error al eliminar la tarjeta.',
+    });
+    return { success: !error, error };
+  }
 
-      if (!response.ok) {
-        const errData = await response.json();
-        return { success: false, error: { code: 'api/error', message: errData.message || 'Error al eliminar la tarjeta.' } };
-      }
-
-      return { success: true, error: null };
-    } catch (err) {
-      return { success: false, error: { code: 'api/unexpected', message: 'Error de red al eliminar la tarjeta.', originalError: err } };
+  async requestAccountDeletion(reason: string): Promise<{ success: boolean; error: AppError | null }> {
+    const token = await this.getSessionToken();
+    if (!token) {
+      return {
+        success: false,
+        error: {
+          code: 'auth/no-session',
+          message: 'Debe iniciar sesión para solicitar la eliminación de su cuenta.',
+        },
+      };
     }
+
+    const { error } = await apiFetch('/profiles/me/delete-account', {
+      method: 'POST',
+      token,
+      body: { reason },
+      defaultErrorMessage: 'Ocurrió un error al procesar su solicitud.',
+    });
+    return { success: !error, error };
   }
 }

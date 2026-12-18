@@ -114,6 +114,7 @@ export class NodoDashboardPage implements OnInit {
 
   async logout() {
     await this.appFacadeService.logout();
+    this.router.navigate(['/login']);
   }
 
   navegarA(route: string) {

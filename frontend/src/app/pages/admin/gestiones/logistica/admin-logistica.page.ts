@@ -1,7 +1,6 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { NgClass, DecimalPipe } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { NavController } from '@ionic/angular/standalone';
 import {
   IonContent,
@@ -17,10 +16,6 @@ import {
   IonSegmentButton,
   IonSpinner,
   IonModal,
-  IonCheckbox,
-  IonList,
-  IonItem,
-  IonLabel
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
@@ -35,14 +30,14 @@ import {
   closeOutline,
   refreshOutline,
   peopleOutline,
-  timeOutline
+  timeOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../../app-facade.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { BuyGroup, Nodo } from '../../../../core/models/auth.models';
 import { HeaderComponent } from '../../../../core/components/header/header.component';
 import { BultoCardComponent, BultoAction } from '../../../../core/components/bulto-card/bulto-card.component';
-import { Html5Qrcode } from 'html5-qrcode';
+import { DeliveryScannerModalComponent } from '../../../../core/components/delivery-scanner-modal/delivery-scanner-modal.component';
 
 @Component({
   selector: 'app-admin-logistica',
@@ -53,9 +48,9 @@ import { Html5Qrcode } from 'html5-qrcode';
     NgClass,
     DecimalPipe,
     RouterModule,
-    FormsModule,
     HeaderComponent,
     BultoCardComponent,
+    DeliveryScannerModalComponent,
     IonContent,
     IonHeader,
     IonToolbar,
@@ -69,38 +64,23 @@ import { Html5Qrcode } from 'html5-qrcode';
     IonSegmentButton,
     IonSpinner,
     IonModal,
-    IonCheckbox,
-    IonList,
-    IonItem,
-    IonLabel
-  ]
+  ],
 })
 export class AdminLogisticaPage implements OnInit {
   private appFacadeService = inject(AppFacadeService);
   private navCtrl = inject(NavController);
   private toastService = inject(ToastService);
 
-  // States
   isLoading = signal<boolean>(false);
   nodos = signal<Nodo[]>([]);
   selectedNodeId = signal<string>('');
   activeTab = signal<'open' | 'order' | 'shipping' | 'pickup' | 'finalized'>('open');
   buyGroups = signal<BuyGroup[]>([]);
 
-  // Modals state
-  // Modals state
   selectedGroupForModal = signal<BuyGroup | null>(null);
   isConsolidarModalOpen = signal<boolean>(false);
   isDetailModalOpen = signal<boolean>(false);
-
-  // Scanner & Delivery flow state signals
   scannerModalOpen = signal<boolean>(false);
-  scannedClientProfile = signal<any | null>(null);
-  scannedOrders = signal<any[]>([]);
-  selectedOrderIds = signal<string[]>([]);
-  deliveryStep = signal<'scan' | 'checklist' | 'pin' | 'loading'>('scan');
-  enteredPin = signal<string>('');
-  private html5QrcodeScanner: any = null;
 
   constructor() {
     addIcons({
@@ -115,14 +95,13 @@ export class AdminLogisticaPage implements OnInit {
       closeOutline,
       refreshOutline,
       peopleOutline,
-      timeOutline
+      timeOutline,
     });
   }
 
   async ngOnInit() {
     this.isLoading.set(true);
 
-    // Cargar todos los nodos para el Admin
     const { data, error } = await this.appFacadeService.getNodos();
     if (!error && data) {
       this.nodos.set(data);
@@ -139,7 +118,7 @@ export class AdminLogisticaPage implements OnInit {
     const tab = this.activeTab();
     const groups = this.buyGroups();
 
-    return groups.filter(g => {
+    return groups.filter((g) => {
       switch (tab) {
         case 'open':
           return g.status === 'OPEN';
@@ -186,7 +165,6 @@ export class AdminLogisticaPage implements OnInit {
     this.navCtrl.navigateBack('/admin/gestiones');
   }
 
-  // Mapeador de acciones disponibles según el estado del bulto
   getBultoActions(group: BuyGroup): BultoAction[] {
     const actions: BultoAction[] = [];
 
@@ -195,13 +173,13 @@ export class AdminLogisticaPage implements OnInit {
         type: 'cancel',
         label: 'Cancelar',
         colorClass: '[--color:#dc2626]',
-        fill: 'clear'
+        fill: 'clear',
       });
       if (group.unitsBought >= group.targetSize) {
         actions.push({
           type: 'consolidate',
           label: 'Pedir a mayorista',
-          colorClass: '[--background:#006b4d] [--color:#ffffff]'
+          colorClass: '[--background:#006b4d] [--color:#ffffff]',
         });
       }
     } else if (group.status === 'PROCESSING_ORDER') {
@@ -209,20 +187,20 @@ export class AdminLogisticaPage implements OnInit {
         type: 'cancel',
         label: 'Cancelar',
         colorClass: '[--color:#dc2626]',
-        fill: 'clear'
+        fill: 'clear',
       });
       actions.push({
         type: 'ship',
         label: 'Marcar Enviado',
         icon: 'car-outline',
-        colorClass: '[--background:#004b7c] [--color:#ffffff]'
+        colorClass: '[--background:#004b7c] [--color:#ffffff]',
       });
     } else if (group.status === 'SHIPPED') {
       actions.push({
         type: 'receive',
         label: 'Recibir en Nodo',
         icon: 'cube-outline',
-        colorClass: '[--background:#e67e22] [--color:#ffffff]'
+        colorClass: '[--background:#e67e22] [--color:#ffffff]',
       });
     }
 
@@ -303,7 +281,11 @@ export class AdminLogisticaPage implements OnInit {
   }
 
   async cancelGroup(group: BuyGroup) {
-    if (confirm('¿Estás seguro de cancelar este grupo de compra? Se liberarán y reembolsarán automáticamente los fondos autorizados a los clientes en Mercado Pago.')) {
+    if (
+      confirm(
+        '¿Estás seguro de cancelar este grupo de compra? Se liberarán y reembolsarán automáticamente los fondos autorizados a los clientes en Mercado Pago.',
+      )
+    ) {
       await this.updateStatus(group.id, 'CANCELLED', 'Grupo cancelado y fondos liberados en Mercado Pago.');
     }
   }
@@ -321,142 +303,16 @@ export class AdminLogisticaPage implements OnInit {
     }
   }
 
-  // --- FLUJO DE ESCANEO DE QR Y ENTREGA REAL ---
   startScanner() {
-    this.deliveryStep.set('scan');
     this.scannerModalOpen.set(true);
   }
 
-  onScannerModalPresented() {
-    this.html5QrcodeScanner = new Html5Qrcode('admin-reader');
-
-    // Función dinámica para asegurar que el área sea cuadrada y adaptada
-    const qrboxFunction = (viewfinderWidth: number, viewfinderHeight: number) => {
-      const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
-      const qrboxSize = Math.floor(minEdge * 0.7); // 70% de la dimensión menor
-      return {
-        width: qrboxSize,
-        height: qrboxSize
-      };
-    };
-
-    this.html5QrcodeScanner.start(
-      { facingMode: 'environment' },
-      {
-        fps: 10,
-        qrbox: qrboxFunction,
-      },
-      async (decodedText: string) => {
-        await this.stopScanner();
-        this.handleScannedQr(decodedText);
-      }
-    ).catch((err: any) => {
-      console.error('Error al iniciar cámara:', err);
-      this.toastService.showError('No se pudo acceder a la cámara. Verificá los permisos.');
-    });
-  }
-
-  async stopScanner() {
-    if (this.html5QrcodeScanner && this.html5QrcodeScanner.isScanning) {
-      try {
-        await this.html5QrcodeScanner.stop();
-      } catch (err) {
-        console.error('Error al detener cámara:', err);
-      }
-    }
-  }
-
-  async closeScannerModal() {
-    await this.stopScanner();
+  closeScannerModal() {
     this.scannerModalOpen.set(false);
-    this.scannedClientProfile.set(null);
-    this.scannedOrders.set([]);
-    this.selectedOrderIds.set([]);
-    this.enteredPin.set('');
   }
 
-  async handleScannedQr(decodedText: string) {
-    try {
-      const payload = JSON.parse(decodedText);
-      if (!payload.profileId) {
-        this.toastService.showError('Código QR no válido.');
-        this.closeScannerModal();
-        return;
-      }
-
-      this.deliveryStep.set('loading');
-
-      // Consultar pedidos listos para retirar de este cliente en este nodo (el admin necesita un node_id? el servicio getClientPendingOrders usa solo el ID)
-      const { data, error } = await this.appFacadeService.getClientPendingOrders(payload.profileId);
-      if (error) {
-        this.toastService.showError(error.message);
-        this.closeScannerModal();
-        return;
-      }
-
-      if (!data || data.length === 0) {
-        this.toastService.showError('El cliente no tiene pedidos listos para retirar.');
-        this.closeScannerModal();
-        return;
-      }
-
-      // Buscar perfil para info estética
-      const profileRes = await this.appFacadeService.getUserProfile(payload.profileId);
-      if (profileRes.user) {
-        this.scannedClientProfile.set(profileRes.user);
-      }
-
-      this.scannedOrders.set(data);
-      // Seleccionar todos por defecto
-      this.selectedOrderIds.set(data.map((o: any) => o.id));
-      this.deliveryStep.set('checklist');
-    } catch (err) {
-      this.toastService.showError('Error al parsear el código QR.');
-      this.closeScannerModal();
-    }
-  }
-
-  toggleOrderSelection(orderId: string) {
-    const current = this.selectedOrderIds();
-    if (current.includes(orderId)) {
-      this.selectedOrderIds.set(current.filter((id) => id !== orderId));
-    } else {
-      this.selectedOrderIds.set([...current, orderId]);
-    }
-  }
-
-  goToPinStep() {
-    if (this.selectedOrderIds().length === 0) {
-      this.toastService.showError('Seleccioná al menos un producto para entregar.');
-      return;
-    }
-    this.deliveryStep.set('pin');
-  }
-
-  async submitPin() {
-    const pin = this.enteredPin().trim();
-    if (!pin || pin.length !== 4) {
-      this.toastService.showError('Ingresá el PIN de 4 dígitos del cliente.');
-      return;
-    }
-
-    const profile = this.scannedClientProfile();
-    if (!profile) return;
-
-    this.deliveryStep.set('loading');
-    const { error } = await this.appFacadeService.confirmDelivery({
-      profileId: profile.id,
-      otp: pin,
-      orderIds: this.selectedOrderIds(),
-    });
-
-    if (error) {
-      this.toastService.showError(error.message);
-      this.deliveryStep.set('pin');
-    } else {
-      this.toastService.showSuccess('¡Pedidos entregados con éxito!');
-      await this.closeScannerModal();
-      await this.fetchGroups();
-    }
+  async onDeliveryConfirmed() {
+    this.scannerModalOpen.set(false);
+    await this.fetchGroups();
   }
 }

@@ -3,7 +3,7 @@
 </ion-header>
 
 <ion-content class="[--background:#f8fafc] ion-padding">
-  <div class="max-w-[600px] mx-auto py-4 px-2 flex flex-col gap-5">
+  <div class="max-w-7xl mx-auto py-4 px-2 md:px-4 flex flex-col gap-5">
 
     <!-- LOADER -->
     @if (isLoading) {
@@ -76,6 +76,7 @@
         </ion-card>
       </div>
 
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
       <!-- GRÁFICO 1: Historial de Ventas y Comisiones -->
       <div>
         <div class="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">
@@ -94,7 +95,7 @@
           2. Carga Logística (Bultos en Nodo)
         </div>
         <ion-card class="m-0 rounded-2xl bg-white border border-[#e8e8e8] shadow-sm p-4">
-          <div class="h-[180px] w-full relative">
+          <div class="h-[200px] w-full relative">
             <canvas #logisticsCanvas></canvas>
           </div>
         </ion-card>
@@ -106,10 +107,11 @@
           3. Top 5 Productos con Mayor Rotación
         </div>
         <ion-card class="m-0 rounded-2xl bg-white border border-[#e8e8e8] shadow-sm p-4">
-          <div class="h-[180px] w-full relative">
+          <div class="h-[200px] w-full relative">
             <canvas #topProductsCanvas></canvas>
           </div>
         </ion-card>
+      </div>
       </div>
 
     </div>

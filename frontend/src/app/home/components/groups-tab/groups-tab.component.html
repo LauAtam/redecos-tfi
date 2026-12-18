@@ -48,7 +48,7 @@
 </div>
 } @else {
 <!-- Lista de Grupos Activos -->
-<div class="flex flex-col gap-3">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
   @for (group of activeGroups; track group.id) {
   <div (click)="group.product ? openProductModal(group.product) : null"
     class="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col pt-2.5 pb-3 px-3.5 active:bg-slate-50 hover:shadow-md transition-all cursor-pointer relative">

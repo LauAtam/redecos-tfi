@@ -1,7 +1,6 @@
 import { Component, Input, Output, EventEmitter, inject, signal, OnInit, ViewChild, ElementRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CurrencyPipe } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { IonButton, IonIcon, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonContent, IonSpinner, NavController, IonCard } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
@@ -23,7 +22,6 @@ import {
 import { Nodo, UserCard } from '../../../core/models/auth.models';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { environment } from '../../../../environments/environment';
 import { AddCardFormComponent } from '../../../core/components/add-card-form/add-card-form.component';
 import { Chart } from 'chart.js/auto';
 
@@ -33,9 +31,8 @@ import { Chart } from 'chart.js/auto';
   styleUrls: ['./account-tab.component.scss'],
   standalone: true,
   imports: [
-    CommonModule,
+    CurrencyPipe,
     RouterModule,
-    FormsModule,
     IonButton,
     IonIcon,
     IonModal,

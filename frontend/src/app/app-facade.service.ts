@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { AuthResponse, Nodo, Producto, BuyGroup, GroupOrder, Categoria, UserCard, AppError } from './core/models/auth.models';
+import { Nodo, Producto } from './core/models/auth.models';
 import { AuthService } from './core/services/auth.service';
 import { NodeService } from './core/services/node.service';
 import { ProductService } from './core/services/product.service';
@@ -74,7 +74,13 @@ export class AppFacadeService {
   }
 
   // Delegación de Productos
-  getProductos(filters?: { search?: string; categoryId?: string; page?: number; limit?: number }) {
+  getProductos(filters?: {
+    search?: string;
+    categoryId?: string;
+    page?: number;
+    limit?: number;
+    onlyWithStock?: boolean;
+  }) {
     return this.productService.getProductos(filters);
   }
 
@@ -143,7 +149,11 @@ export class AppFacadeService {
     return this.authService.deleteSavedCard(cardId);
   }
 
-  // Delegación de Estadísticas
+  requestAccountDeletion(reason: string) {
+    return this.authService.requestAccountDeletion(reason);
+  }
+
+  // Delegación de Estadísticas y Entregas
   getNodeDashboardStats(nodeId: string) {
     return this.statsService.getNodeDashboardStats(nodeId);
   }
@@ -160,11 +170,15 @@ export class AppFacadeService {
     return this.nodeService.generateWithdrawalOtp();
   }
 
-  getClientPendingOrders(profileId: string) {
-    return this.nodeService.getClientPendingOrders(profileId);
+  getClientPendingOrders(profileId: string, nodeId?: string) {
+    return this.nodeService.getClientPendingOrders(profileId, nodeId);
   }
 
-  confirmDelivery(dto: { profileId: string, otp: string, orderIds: string[] }) {
+  getReadyOrders(nodeId?: string) {
+    return this.nodeService.getReadyOrders(nodeId);
+  }
+
+  confirmDelivery(dto: { profileId: string; otp: string; orderIds: string[] }) {
     return this.nodeService.confirmDelivery(dto);
   }
 }

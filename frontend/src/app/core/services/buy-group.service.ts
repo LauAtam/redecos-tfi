@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { environment } from '../../../environments/environment';
 import { BuyGroup, GroupOrder, AppError } from '../models/auth.models';
 import { AuthService } from './auth.service';
+import { apiFetch } from '../utils/api-client.util';
 
 @Injectable({
   providedIn: 'root',
@@ -9,23 +9,16 @@ import { AuthService } from './auth.service';
 export class BuyGroupService {
   private authService = inject(AuthService);
 
-  async getActiveBuyGroups(nodeId: string): Promise<{ data: BuyGroup[] | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/buy-groups/active?nodeId=${nodeId}`, {
+  async getActiveBuyGroups(nodeId: string): Promise<{ data: BuyGroup[] | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<BuyGroup[]>(
+      `/buy-groups/active?nodeId=${encodeURIComponent(nodeId)}`,
+      {
         method: 'GET',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al obtener los grupos de compra activos.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as BuyGroup[], error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al obtener grupos de compra.', originalError: err } };
-    }
+        token,
+        defaultErrorMessage: 'Error al obtener los grupos de compra activos.',
+      },
+    );
   }
 
   async joinOrCreateBuyGroup(dto: {
@@ -35,112 +28,68 @@ export class BuyGroupService {
     paymentToken: string;
     paymentMethodId: string;
     cardholderEmail: string;
-  }): Promise<{ data: GroupOrder | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/buy-groups/join`, {
-        method: 'POST',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify(dto),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al unirse al grupo de compra.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as GroupOrder, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al unirse al grupo de compra.', originalError: err } };
-    }
+  }): Promise<{ data: GroupOrder | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<GroupOrder>('/buy-groups/join', {
+      method: 'POST',
+      token,
+      body: dto,
+      timeoutMs: 30000,
+      defaultErrorMessage: 'Error al unirse al grupo de compra.',
+    });
   }
 
-  async getMyOrders(): Promise<{ data: GroupOrder[] | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/buy-groups/my-orders`, {
-        method: 'GET',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al obtener tus pedidos.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as GroupOrder[], error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al obtener pedidos.', originalError: err } };
-    }
+  async getMyOrders(): Promise<{ data: GroupOrder[] | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<GroupOrder[]>('/buy-groups/my-orders', {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener tus pedidos.',
+    });
   }
 
-  async listBuyGroups(filters?: { status?: string; nodeId?: string; productId?: string }): Promise<{ data: BuyGroup[] | null, error: AppError | null }> {
-    try {
-      const queryParams = new URLSearchParams();
-      if (filters) {
-        if (filters.status) queryParams.append('status', filters.status);
-        if (filters.nodeId) queryParams.append('nodeId', filters.nodeId);
-        if (filters.productId) queryParams.append('productId', filters.productId);
-      }
+  async listBuyGroups(filters?: {
+    status?: string;
+    nodeId?: string;
+    productId?: string;
+  }): Promise<{ data: BuyGroup[] | null; error: AppError | null }> {
+    const queryParams = new URLSearchParams();
+    if (filters?.status) queryParams.append('status', filters.status);
+    if (filters?.nodeId) queryParams.append('nodeId', filters.nodeId);
+    if (filters?.productId) queryParams.append('productId', filters.productId);
 
-      const url = `${environment.apiUrl}/buy-groups${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al listar los grupos de compra.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as BuyGroup[], error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al listar los grupos de compra.', originalError: err } };
-    }
+    const path = `/buy-groups${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<BuyGroup[]>(path, {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al listar los grupos de compra.',
+    });
   }
 
-  async updateBuyGroupStatus(id: string, status: string): Promise<{ data: BuyGroup | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/buy-groups/${id}/status`, {
-        method: 'PATCH',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify({ status }),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al actualizar el estado del grupo.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as BuyGroup, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al actualizar el estado del grupo.', originalError: err } };
-    }
+  async updateBuyGroupStatus(
+    id: string,
+    status: string,
+  ): Promise<{ data: BuyGroup | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<BuyGroup>(`/buy-groups/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      token,
+      body: { status },
+      defaultErrorMessage: 'Error al actualizar el estado del grupo.',
+    });
   }
 
   async consolidateBuyGroups(dto: {
     nodeId: string;
     groupIds?: string[];
-  }): Promise<{ data: any | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/buy-groups/consolidate`, {
-        method: 'POST',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify(dto),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al consolidar los grupos de compra.' } };
-      }
-
-      const data = await response.json();
-      return { data, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al consolidar grupos de compra.', originalError: err } };
-    }
+  }): Promise<{ data: any | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch('/buy-groups/consolidate', {
+      method: 'POST',
+      token,
+      body: dto,
+      defaultErrorMessage: 'Error al consolidar los grupos de compra.',
+    });
   }
 }

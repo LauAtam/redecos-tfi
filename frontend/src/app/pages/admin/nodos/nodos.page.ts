@@ -227,6 +227,33 @@ export class NodosPage implements OnInit, OnDestroy {
     }
   }
 
+  private buildNodePopupElement(nodo: Nodo): HTMLElement {
+    const wrapper = document.createElement('div');
+    wrapper.style.fontFamily = 'inherit';
+    wrapper.style.fontSize = '0.9rem';
+    wrapper.style.padding = '4px';
+
+    const title = document.createElement('div');
+    title.style.margin = '0 0 4px';
+    title.style.color = '#002d4b';
+    title.style.fontWeight = '700';
+    title.textContent = nodo.name || '';
+
+    const addr = document.createElement('div');
+    addr.style.margin = '0 0 4px';
+    addr.style.color = '#475569';
+    addr.textContent = nodo.address || '';
+
+    const mgr = document.createElement('small');
+    mgr.style.color = '#64748b';
+    mgr.textContent = `Responsable: ${nodo.manager_name || ''}`;
+
+    wrapper.appendChild(title);
+    wrapper.appendChild(addr);
+    wrapper.appendChild(mgr);
+    return wrapper;
+  }
+
   refreshListMapMarkers() {
     if (!this.listMap) return;
 
@@ -237,13 +264,7 @@ export class NodosPage implements OnInit, OnDestroy {
       if (nodo.latitude && nodo.longitude) {
         const marker = L.marker([nodo.latitude, nodo.longitude], { icon: customMarkerIcon })
           .addTo(this.listMap!)
-          .bindPopup(`
-            <div style="font-family: inherit; font-size: 0.9rem; padding: 4px;">
-              <h4 style="margin: 0 0 4px; color: #002d4b; font-weight: 700;">${nodo.name}</h4>
-              <p style="margin: 0 0 4px; color: #475569;">${nodo.address}</p>
-              <small style="color: #64748b;">Responsable: ${nodo.manager_name}</small>
-            </div>
-          `);
+          .bindPopup(this.buildNodePopupElement(nodo));
         this.listMarkers.push(marker);
       }
     });

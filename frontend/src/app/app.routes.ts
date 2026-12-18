@@ -6,6 +6,11 @@ export const routes: Routes = [
     pathMatch: 'full',
   },
   {
+    path: 'home',
+    redirectTo: 'cliente/home',
+    pathMatch: 'full',
+  },
+  {
     path: '',
     loadChildren: () => import('./auth.routes').then(m => m.authRoutes),
   },

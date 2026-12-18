@@ -132,11 +132,11 @@
           <div class="grid grid-cols-5 gap-2.5">
             <!-- Selector de Tarjeta -->
             <div [class.col-span-4]="useSavedCard()" [class.col-span-5]="!useSavedCard()" class="flex flex-col">
-              <select [ngModel]="selectedCard()"
-                (ngModelChange)="selectedCard.set($event); useSavedCard.set($event !== null); cvv.set('')"
+              <select [value]="selectedCard()?.id || ''"
+                (change)="onSelectedCardIdChange($any($event.target).value)"
                 class="w-full h-11 pl-3 pr-8 bg-white border border-slate-200 rounded-xl text-[11px] focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all appearance-none bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3D//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23475569%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C/polyline%3E%3C/svg%3E')] bg-[length:1.25rem_1.25rem] bg-[right_0.6rem_center] bg-no-repeat">
                 @for (card of savedCards(); track card.id) {
-                <option [ngValue]="card">
+                <option [value]="card.id">
                   {{ formatCardOptionText(card) }}
                 </option>
                 }

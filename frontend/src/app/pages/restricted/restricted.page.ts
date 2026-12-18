@@ -1,5 +1,4 @@
 import { Component } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import {
   IonContent,
@@ -11,7 +10,8 @@ import { addIcons } from 'ionicons';
 import {
   lockClosed,
   storefrontOutline,
-  personOutline
+  personOutline,
+  helpCircleOutline
 } from 'ionicons/icons';
 import { HeaderComponent } from '../../core/components/header/header.component';
 
@@ -21,7 +21,6 @@ import { HeaderComponent } from '../../core/components/header/header.component';
   styleUrls: ['./restricted.page.scss'],
   standalone: true,
   imports: [
-    CommonModule,
     RouterModule,
     HeaderComponent,
     IonContent,
@@ -35,7 +34,8 @@ export class RestrictedPage {
     addIcons({
       lockClosed,
       storefrontOutline,
-      personOutline
+      personOutline,
+      helpCircleOutline
     });
   }
 }

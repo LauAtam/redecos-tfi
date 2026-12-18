@@ -1,6 +1,5 @@
 import { Component, Input, Output, EventEmitter, inject, signal, OnChanges, SimpleChanges } from '@angular/core';
-import { CommonModule, CurrencyPipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { CurrencyPipe } from '@angular/common';
 import {
   IonButton,
   IonIcon,
@@ -26,8 +25,6 @@ import { AddCardFormComponent } from '../add-card-form/add-card-form.component';
   templateUrl: './product-modal.component.html',
   standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
     CurrencyPipe,
     IonButton,
     IonIcon,
@@ -262,6 +259,13 @@ export class ProductModalComponent implements OnChanges {
 
   formatCardOptionText(card: UserCard): string {
     return `${card.brand.toUpperCase()} terminado en ${card.last_four} (vence ${card.expiration_mo}/${card.expiration_yr})`;
+  }
+
+  onSelectedCardIdChange(cardId: string) {
+    const matched = this.savedCards().find((c) => c.id === cardId) || null;
+    this.selectedCard.set(matched);
+    this.useSavedCard.set(matched !== null);
+    this.cvv.set('');
   }
 
   openAddCardModal() {

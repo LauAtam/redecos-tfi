@@ -93,11 +93,9 @@ export class MisComprasPage implements OnInit {
 
   qrPayload = computed(() => {
     const session = this.withdrawalSession();
-    if (!session) return '';
-    return JSON.stringify({
-      profileId: this.appFacadeService.currentUserValue?.id || '',
-      otp: session.otp
-    });
+    const profileId = this.appFacadeService.currentUserValue?.id || '';
+    if (!session || !profileId) return '';
+    return JSON.stringify({ profileId });
   });
 
   filteredOrders = computed(() => {

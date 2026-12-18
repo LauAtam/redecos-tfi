@@ -1,0 +1,187 @@
+<ion-modal [isOpen]="isOpen" (didPresent)="onModalPresented()" (willDismiss)="handleClose()" class="[--border-radius:24px]">
+  <ng-template>
+    <ion-header class="ion-no-border">
+      <ion-toolbar class="[--background:#ffffff] border-b border-slate-100 px-2">
+        <ion-title class="font-extrabold text-[#002d4b] text-sm">
+          @if (deliveryStep() === 'scan') { Retiro en Nodo (QR o Manual) }
+          @else if (deliveryStep() === 'checklist') { Productos a Entregar }
+          @else if (deliveryStep() === 'pin') { Validar PIN de 6 dígitos }
+          @else { Procesando Entrega }
+        </ion-title>
+        <ion-buttons slot="end">
+          <button (click)="handleClose()" aria-label="Cerrar modal de retiro"
+            class="text-slate-400 hover:text-slate-600 bg-transparent border-0 outline-none p-1">
+            <ion-icon name="close-outline" class="text-xl"></ion-icon>
+          </button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="ion-padding [--background:#f8fafc]">
+      <div class="flex flex-col gap-4 max-w-[520px] mx-auto pb-6">
+
+        <!-- PASO 1: ESCANER QR Y FALLBACK MANUAL -->
+        @if (deliveryStep() === 'scan') {
+        <div class="flex flex-col gap-3">
+          <div class="text-xs text-slate-500 leading-relaxed text-center">
+            Enfocá el código QR del vecino o seleccionalo manualmente si no tenés cámara disponible.
+          </div>
+
+          <div [attr.id]="readerElementId"
+            class="w-full min-h-[260px] bg-slate-900 rounded-2xl overflow-hidden relative border border-slate-800 shadow-inner">
+          </div>
+
+          @if (cameraError()) {
+          <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs font-medium text-center">
+            {{ cameraError() }}
+          </div>
+          }
+
+          <ion-button expand="block" fill="outline" (click)="loadManualNeighbors()"
+            class="[--color:#006b4d] [--border-color:#006b4d] font-bold text-xs h-10 m-0 rounded-xl">
+            <ion-icon name="people-outline" slot="start" class="mr-1.5"></ion-icon>
+            Seleccionar vecino manualmente (sin QR)
+          </ion-button>
+
+          @if (showManualList()) {
+          <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                Vecinos con pedidos listos
+              </span>
+              <button (click)="loadManualNeighbors()"
+                class="text-[#006b4d] text-xs font-bold flex items-center gap-1 bg-transparent border-0">
+                <ion-icon name="refresh-outline"></ion-icon>
+                Actualizar
+              </button>
+            </div>
+
+            @if (isLoadingNeighbors()) {
+            <div class="flex justify-center py-6">
+              <ion-spinner name="crescent" class="[--color:#006b4d]"></ion-spinner>
+            </div>
+            } @else if (readyNeighbors().length === 0) {
+            <div class="text-xs text-slate-400 text-center py-4">
+              No hay pedidos listos para retirar en este momento.
+            </div>
+            } @else {
+            <div class="flex flex-col gap-2 max-h-60 overflow-y-auto">
+              @for (neighbor of readyNeighbors(); track neighbor.profileId) {
+              <button (click)="selectNeighborManually(neighbor)"
+                class="w-full text-left bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-xl p-3 transition-colors flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-extrabold text-[#002d4b] truncate">{{ neighbor.fullName }}</div>
+                  <div class="text-[10px] text-slate-500 truncate">{{ neighbor.email }}</div>
+                </div>
+                <span class="shrink-0 bg-[#006b4d] text-white text-[10px] font-bold px-2.5 py-1 rounded-full">
+                  {{ neighbor.orders.length }} {{ neighbor.orders.length === 1 ? 'pedido' : 'pedidos' }}
+                </span>
+              </button>
+              }
+            </div>
+            }
+          </div>
+          }
+
+          <ion-button expand="block" fill="clear" (click)="handleClose()"
+            class="[--color:#64748b] font-bold text-xs h-10 m-0">
+            Cancelar
+          </ion-button>
+        </div>
+        }
+
+        <!-- PASO 2: CHECKLIST DE PRODUCTOS -->
+        @if (deliveryStep() === 'checklist') {
+        <div class="flex flex-col gap-3">
+          @if (scannedClientProfile()) {
+          <div class="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
+            <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Cliente</span>
+            <div class="text-sm font-extrabold text-[#002d4b] mt-0.5">
+              {{ scannedClientProfile()?.first_name }} {{ scannedClientProfile()?.last_name }}
+            </div>
+            <div class="text-[10px] text-slate-500 mt-0.5">{{ scannedClientProfile()?.email }}</div>
+          </div>
+          }
+
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+            Seleccioná los productos que estás entregando:
+          </div>
+
+          <div class="flex flex-col gap-2.5">
+            @for (order of scannedOrders(); track order.id) {
+            <div class="bg-white rounded-2xl border border-slate-100 p-4 flex items-center justify-between shadow-sm">
+              <div class="flex items-center gap-3">
+                <ion-checkbox [checked]="selectedOrderIds().includes(order.id)"
+                  (ionChange)="toggleOrderSelection(order.id)"
+                  class="[--checkbox-background-checked:#006b4d] [--border-color:#cbd5e1]"></ion-checkbox>
+                <div>
+                  <div class="text-xs font-bold text-[#002d4b] leading-tight">{{ order.productName }}</div>
+                  <div class="text-[10px] text-slate-400 font-semibold mt-0.5">Cantidad: {{ order.quantity }} un.</div>
+                </div>
+              </div>
+            </div>
+            }
+          </div>
+
+          <div class="flex flex-col gap-2 mt-4">
+            <ion-button expand="block" (click)="goToPinStep()"
+              class="[--background:#006b4d] [--background-hover:#00523b] [--color:#ffffff] font-extrabold text-xs h-11 m-0 rounded-xl shadow-sm">
+              Entrega seleccionada ({{ selectedOrderIds().length }})
+            </ion-button>
+            <ion-button expand="block" fill="clear" (click)="handleClose()"
+              class="[--color:#64748b] font-bold text-xs h-10 m-0">
+              Cancelar
+            </ion-button>
+          </div>
+        </div>
+        }
+
+        <!-- PASO 3: CONFIRMACIÓN CON PIN DE 6 DÍGITOS -->
+        @if (deliveryStep() === 'pin') {
+        <div class="flex flex-col gap-4 text-center">
+          <div class="bg-white rounded-2xl border border-slate-100 p-4 shadow-sm text-left">
+            <div class="font-bold text-[#002d4b] text-xs">Confirmación de Conformidad</div>
+            <div class="text-xs text-slate-500 mt-1 leading-relaxed">
+              Ingresá el PIN de <strong>6 dígitos</strong> que figura en la pantalla del cliente para certificar que recibió sus compras colectivas.
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center gap-2 py-2">
+            <input
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              maxlength="6"
+              [formControl]="pinControl"
+              class="w-56 text-center text-3xl font-black tracking-[0.35em] pl-[0.35em] h-14 bg-white border border-slate-200 rounded-2xl shadow-inner outline-none focus:border-[#006b4d] transition-colors"
+              placeholder="000000" />
+            @if (pinControl.touched && pinControl.invalid) {
+            <span class="text-xs font-semibold text-red-600">Ingresá los 6 dígitos numéricos del PIN.</span>
+            }
+          </div>
+
+          <div class="flex gap-2 mt-2">
+            <ion-button expand="block" fill="outline" (click)="deliveryStep.set('checklist')"
+              class="[--color:#64748b] [--border-color:#cbd5e1] font-bold text-xs h-11 flex-1 m-0 rounded-xl">
+              Atrás
+            </ion-button>
+            <ion-button expand="block" fill="solid" (click)="submitPin()" [disabled]="pinControl.invalid"
+              class="[--background:#006b4d] [--background-hover:#00523b] [--color:#ffffff] font-bold text-xs h-11 flex-1 m-0 rounded-xl">
+              Finalizar Entrega
+            </ion-button>
+          </div>
+        </div>
+        }
+
+        <!-- PASO 4: PROCESANDO -->
+        @if (deliveryStep() === 'loading') {
+        <div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-3">
+          <ion-spinner name="crescent" class="[--color:#006b4d] w-10 h-10"></ion-spinner>
+          <div class="text-xs font-bold text-slate-400">Procesando transacciones de entrega...</div>
+        </div>
+        }
+
+      </div>
+    </ion-content>
+  </ng-template>
+</ion-modal>

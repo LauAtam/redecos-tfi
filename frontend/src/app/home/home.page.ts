@@ -1,5 +1,4 @@
 import { Component, OnInit, OnDestroy, signal, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import {
   IonContent,
@@ -27,7 +26,6 @@ import { AccountTabComponent } from './components/account-tab/account-tab.compon
   styleUrls: ['home.page.scss'],
   standalone: true,
   imports: [
-    CommonModule,
     RouterModule,
     HeaderComponent,
     CatalogTabComponent,

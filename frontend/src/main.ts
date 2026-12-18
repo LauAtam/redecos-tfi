@@ -3,7 +3,7 @@ import {
   RouteReuseStrategy,
   provideRouter,
   withPreloading,
-  PreloadAllModules,
+  NoPreloading,
 } from '@angular/router';
 import {
   IonicRouteStrategy,
@@ -14,12 +14,15 @@ import { ErrorHandler } from '@angular/core';
 import { routes } from './app/app.routes';
 import { AppComponent } from './app/app.component';
 import { GlobalErrorHandler } from './app/core/errors/global-error-handler';
+import { AUTH_PROVIDER } from './app/core/ports/auth-provider.port';
+import { SupabaseAuthAdapter } from './app/core/adapters/supabase-auth.adapter';
 
 bootstrapApplication(AppComponent, {
   providers: [
     { provide: RouteReuseStrategy, useClass: IonicRouteStrategy },
     { provide: ErrorHandler, useClass: GlobalErrorHandler },
+    { provide: AUTH_PROVIDER, useClass: SupabaseAuthAdapter },
     provideIonicAngular(),
-    provideRouter(routes, withPreloading(PreloadAllModules)),
+    provideRouter(routes, withPreloading(NoPreloading)),
   ],
 });
