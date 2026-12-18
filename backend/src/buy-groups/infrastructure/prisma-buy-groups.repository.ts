@@ -17,6 +17,36 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   CANCELLED: [],
 };
 
+export async function reversePaymentByRemoteStatus(
+  mercadoPago: MercadoPagoService,
+  paymentIntentId: string,
+  keyPrefix: string,
+  orderId: string,
+  logger?: Logger,
+): Promise<boolean> {
+  try {
+    const remoteStatus = await mercadoPago.getPaymentStatus(paymentIntentId);
+    if (remoteStatus === 'cancelled' || remoteStatus === 'refunded' || remoteStatus === 'rejected') {
+      return true;
+    }
+    if (remoteStatus === 'approved') {
+      return await mercadoPago.refundPayment(paymentIntentId, `${keyPrefix}-refund-${orderId}`);
+    }
+    if (remoteStatus === 'authorized' || remoteStatus === 'in_process' || remoteStatus === 'pending') {
+      return await mercadoPago.cancelPayment(paymentIntentId, `${keyPrefix}-cancel-${orderId}`);
+    }
+    logger?.warn(
+      `Estado remoto indeterminado (${remoteStatus ?? 'null'}) para pago ${paymentIntentId} de orden ${orderId}; queda pendiente de reintento.`,
+    );
+    return false;
+  } catch (error: any) {
+    logger?.error(
+      `Excepción al reconciliar pago huérfano ${paymentIntentId} de orden ${orderId}: ${error?.message || error}`,
+    );
+    return false;
+  }
+}
+
 @Injectable()
 export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
   private readonly logger = new Logger(PrismaBuyGroupsRepository.name);
@@ -71,6 +101,23 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     return new Date(Date.now() + diffMs);
   }
 
+  private async tryReverseSinglePayment(
+    paymentIntentId: string,
+    initialOrderStatus: 'CONFIRMED' | 'PAYMENT_HELD',
+    idempotencyKey: string,
+  ): Promise<boolean> {
+    try {
+      return initialOrderStatus === 'CONFIRMED'
+        ? await this.mercadoPago.refundPayment(paymentIntentId, idempotencyKey)
+        : await this.mercadoPago.cancelPayment(paymentIntentId, idempotencyKey);
+    } catch (error: any) {
+      this.logger.error(
+        `Excepción al revertir pago ${paymentIntentId} (${initialOrderStatus}, key=${idempotencyKey}): ${error?.message || error}`,
+      );
+      return false;
+    }
+  }
+
   /**
    * Reverts Mercado Pago holds/captures for a list of orders and reconciles DB state
    * so only verified-reversed orders become CANCELLED (never losing un-refunded payments).
@@ -78,7 +125,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
   private async reverseOrdersAndReconcileGroup(
     groupId: string,
     orders: Array<{ id: string; status: string; payment_intent_id?: string | null }>,
-    options: { cancelGroupIfClean: boolean; keyPrefix: string },
+    options: { cancelGroupIfClean: boolean; keyPrefix: string; persistConfirmedIds?: string[] },
   ): Promise<{ reversedIds: string[]; failedIds: string[] }> {
     const withPayment = orders.filter((o) => !!o.payment_intent_id);
     const withoutPaymentIds = orders
@@ -87,16 +134,26 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
 
     const settled = await Promise.allSettled(
       withPayment.map(async (o) => {
-        const success =
-          o.status === 'CONFIRMED'
-            ? await this.mercadoPago.refundPayment(
-                o.payment_intent_id!,
-                `${options.keyPrefix}-refund-${o.id}`,
-              )
-            : await this.mercadoPago.cancelPayment(
-                o.payment_intent_id!,
-                `${options.keyPrefix}-cancel-${o.id}`,
-              );
+        let success: boolean;
+        if (o.status === 'CONFIRMED') {
+          success = await this.mercadoPago.refundPayment(
+            o.payment_intent_id!,
+            `${options.keyPrefix}-refund-${o.id}`,
+          );
+        } else if (o.status === 'PENDING') {
+          success = await reversePaymentByRemoteStatus(
+            this.mercadoPago,
+            o.payment_intent_id!,
+            options.keyPrefix,
+            o.id,
+            this.logger,
+          );
+        } else {
+          success = await this.mercadoPago.cancelPayment(
+            o.payment_intent_id!,
+            `${options.keyPrefix}-cancel-${o.id}`,
+          );
+        }
         return { orderId: o.id, success };
       }),
     );
@@ -113,11 +170,33 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
       }
     });
 
+    if (failedIds.length > 0) {
+      const failedSummary = failedIds
+        .map((id) => {
+          const ord = withPayment.find((o) => o.id === id);
+          return `${id}(payment=${ord?.payment_intent_id ?? 'none'})`;
+        })
+        .join(', ');
+      this.logger.error(
+        `Fallo al revertir ${failedIds.length} pagos en grupo ${groupId} [${options.keyPrefix}]: ${failedSummary}`,
+      );
+    }
+
+    const persistConfirmedSet = new Set(options.persistConfirmedIds ?? []);
+    const failedCapturedIds = failedIds.filter((id) => persistConfirmedSet.has(id));
+
     await this.prisma.$transaction(async (tx) => {
       if (reversedIds.length > 0) {
         await tx.group_orders.updateMany({
           where: { id: { in: reversedIds } },
           data: { status: 'CANCELLED' },
+        });
+      }
+
+      if (failedCapturedIds.length > 0) {
+        await tx.group_orders.updateMany({
+          where: { id: { in: failedCapturedIds }, status: { not: 'CANCELLED' } },
+          data: { status: 'CONFIRMED' },
         });
       }
 
@@ -145,13 +224,16 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
           select: {
             quantity: true,
             status: true,
+            payment_intent_id: true,
           },
         },
       },
     });
 
     return groups.map((group) => {
-      const activeOrders = group.group_orders.filter((o) => o.status !== 'CANCELLED');
+      const activeOrders = group.group_orders.filter(
+        (o) => o.status !== 'CANCELLED' && !(o.status === 'PENDING' && o.payment_intent_id),
+      );
       const gathered = activeOrders.reduce((sum, order) => sum + (order.quantity || 0), 0);
       const unitsLeft = Math.max(0, group.target_size - gathered);
 
@@ -293,6 +375,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
           where: {
             group_id: groupId,
             status: 'PENDING',
+            payment_intent_id: null,
             created_at: { lte: fiveMinutesAgo },
           },
         });
@@ -300,7 +383,10 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         const existingOrders = await tx.group_orders.findMany({
           where: {
             group_id: groupId,
-            status: { in: ['PAYMENT_HELD', 'CONFIRMED', 'PENDING'] },
+            OR: [
+              { status: { in: ['PAYMENT_HELD', 'CONFIRMED'] } },
+              { status: 'PENDING', payment_intent_id: null },
+            ],
           },
           select: { quantity: true },
         });
@@ -441,21 +527,48 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
             return currentTempOrder;
           }
 
-          const reversed =
+          const reversed = await this.tryReverseSinglePayment(
+            paymentResult.id,
+            initialOrderStatus,
             initialOrderStatus === 'CONFIRMED'
-              ? await this.mercadoPago.refundPayment(paymentResult.id, `closed-refund-${tempOrderId}`)
-              : await this.mercadoPago.cancelPayment(paymentResult.id, `closed-cancel-${tempOrderId}`);
+              ? `closed-refund-${tempOrderId}`
+              : `closed-cancel-${tempOrderId}`,
+          );
 
-          await this.prisma.group_orders.updateMany({
-            where: { id: tempOrderId },
-            data: {
-              status: reversed ? 'CANCELLED' : initialOrderStatus,
-              payment_intent_id: paymentResult.id,
-            },
-          });
+          let persistedCount = 0;
+          try {
+            const updated = await this.prisma.group_orders.updateMany({
+              where: { id: tempOrderId },
+              data: {
+                status: reversed ? 'CANCELLED' : 'PENDING',
+                payment_intent_id: paymentResult.id,
+              },
+            });
+            persistedCount = updated?.count ?? 0;
+          } catch (persistErr: any) {
+            this.logger.error(
+              `No se pudo persistir reconciliación de orden ${tempOrderId} (pago=${paymentResult.id}, grupo=${groupId}): ${persistErr?.message || persistErr}`,
+            );
+          }
+
+          if (reversed) {
+            throw new BadRequestException(
+              'El grupo ya cerró o fue cancelado mientras se procesaba tu pago. Tu pago fue revertido.',
+            );
+          }
+
+          if (persistedCount === 0) {
+            this.logger.error(
+              `Orden ${tempOrderId} inexistente al persistir pago no revertido ${paymentResult.id} (${initialOrderStatus}) en grupo ${groupId} (estado grupo: ${currentGroup?.status ?? 'MISSING'}).`,
+            );
+          } else {
+            this.logger.error(
+              `No se pudo revertir automáticamente el pago ${paymentResult.id} (${initialOrderStatus}) para orden ${tempOrderId} en grupo ${groupId} (estado grupo: ${currentGroup?.status ?? 'MISSING'}). Quedó registrada en PENDING con payment_intent_id para reintento.`,
+            );
+          }
 
           throw new BadRequestException(
-            'El grupo ya cerró o fue cancelado mientras se procesaba tu pago. Tu pago fue revertido.',
+            'El grupo ya cerró o fue cancelado mientras se procesaba tu pago y no se pudo revertir automáticamente. Quedó registrado para reintento automático.',
           );
         }
 
@@ -469,16 +582,34 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
             },
           });
         } catch (error: any) {
-          const reversed =
-            initialOrderStatus === 'CONFIRMED'
-              ? await this.mercadoPago.refundPayment(paymentResult.id, `rollback-${tempOrderId}`)
-              : await this.mercadoPago.cancelPayment(paymentResult.id, `rollback-${tempOrderId}`);
+          const reversed = await this.tryReverseSinglePayment(
+            paymentResult.id,
+            initialOrderStatus,
+            `rollback-${tempOrderId}`,
+          );
 
           if (reversed) {
             await this.prisma.group_orders.deleteMany({ where: { id: tempOrderId } }).catch(() => undefined);
             await this.cleanupEmptyGroup(groupId);
+            throw new BadRequestException(`No se pudo confirmar tu reserva de compra: ${error.message}`);
           }
-          throw new BadRequestException(`No se pudo confirmar tu reserva de compra: ${error.message}`);
+
+          this.logger.error(
+            `Fallo al revertir pago ${paymentResult.id} (${initialOrderStatus}) tras error al actualizar orden ${tempOrderId} (grupo ${groupId}): ${error.message}`,
+          );
+          await this.prisma.group_orders
+            .updateMany({
+              where: { id: tempOrderId },
+              data: { status: 'PENDING', payment_intent_id: paymentResult.id },
+            })
+            .catch((persistErr: any) => {
+              this.logger.error(
+                `No se pudo persistir payment_intent_id ${paymentResult.id} en orden ${tempOrderId}: ${persistErr?.message || persistErr}`,
+              );
+            });
+          throw new BadRequestException(
+            `No se pudo confirmar tu reserva de compra (${error.message}) y el pago quedó pendiente de reversión automática.`,
+          );
         }
 
         const activeOrders = await this.prisma.group_orders.findMany({
@@ -503,10 +634,18 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         });
 
         if (!freshProduct || Number(freshProduct.stock) <= 0) {
-          await this.reverseOrdersAndReconcileGroup(groupId, activeOrders, {
+          const { failedIds } = await this.reverseOrdersAndReconcileGroup(groupId, activeOrders, {
             cancelGroupIfClean: true,
             keyPrefix: 'nostock',
           });
+          if (failedIds.length > 0) {
+            this.logger.error(
+              `Stock agotado en grupo ${groupId}: quedaron ${failedIds.length} pagos pendientes de reversión [${failedIds.join(', ')}].`,
+            );
+            throw new BadRequestException(
+              `El producto se quedó sin stock antes de cerrar el grupo. Además quedaron ${failedIds.length} pagos pendientes de reversión para reintento.`,
+            );
+          }
           throw new BadRequestException('El producto se quedó sin stock antes de cerrar el grupo.');
         }
 
@@ -600,10 +739,20 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
             newlyCapturedSet.has(o.id) ? { ...o, status: 'CONFIRMED' } : o,
           );
 
-          await this.reverseOrdersAndReconcileGroup(groupId, ordersToReverse, {
+          const { failedIds } = await this.reverseOrdersAndReconcileGroup(groupId, ordersToReverse, {
             cancelGroupIfClean: updateError.message === 'OUT_OF_STOCK',
             keyPrefix: 'txrollback',
+            persistConfirmedIds: successfulOrderIds,
           });
+
+          if (failedIds.length > 0) {
+            this.logger.error(
+              `Rollback del grupo ${groupId} con ${failedIds.length} devoluciones fallidas [${failedIds.join(', ')}].`,
+            );
+            throw new BadRequestException(
+              `No se pudo consolidar el grupo y confirmar el cierre (${updateError.message}). Además quedaron ${failedIds.length} pagos pendientes de reversión para reintento.`,
+            );
+          }
 
           throw new BadRequestException(
             `No se pudo consolidar el grupo y confirmar el cierre: ${updateError.message}`,
@@ -636,7 +785,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         include: {
           productos: true,
           group_orders: {
-            where: { status: { not: 'CANCELLED' } },
+            where: { status: { in: ['CONFIRMED', 'FINALIZED'] } },
             include: { profiles: true },
           },
         },
@@ -744,6 +893,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
             id: true,
             quantity: true,
             status: true,
+            payment_intent_id: true,
             profiles: {
               select: {
                 first_name: true,
@@ -758,7 +908,9 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     });
 
     return groups.map((group) => {
-      const activeOrders = group.group_orders.filter((o) => o.status !== 'CANCELLED');
+      const activeOrders = group.group_orders.filter(
+        (o) => o.status !== 'CANCELLED' && !(o.status === 'PENDING' && o.payment_intent_id),
+      );
       const gathered = activeOrders.reduce((sum, order) => sum + (order.quantity || 0), 0);
       const unitsLeft = Math.max(0, group.target_size - gathered);
 
@@ -875,8 +1027,11 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         const confirmedOrders = group.group_orders.filter(
           (o) => o.status === 'CONFIRMED' && o.payment_intent_id,
         );
+        const strandedPendingOrders = group.group_orders.filter(
+          (o) => o.status === 'PENDING' && o.payment_intent_id,
+        );
 
-        const [cancelResults, refundResults] = await Promise.all([
+        const [cancelResults, refundResults, strandedResults] = await Promise.all([
           Promise.allSettled(
             pendingOrders.map(async (o) => ({
               orderId: o.id,
@@ -895,6 +1050,18 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
               ),
             })),
           ),
+          Promise.allSettled(
+            strandedPendingOrders.map(async (o) => ({
+              orderId: o.id,
+              success: await reversePaymentByRemoteStatus(
+                this.mercadoPago,
+                o.payment_intent_id!,
+                'admin-pending',
+                o.id,
+                this.logger,
+              ),
+            })),
+          ),
         ]);
 
         cancelResults.forEach((result, idx) => {
@@ -910,6 +1077,14 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
             successfulOrderIds.push(confirmedOrders[idx].id);
           } else {
             failedOrderIds.push(confirmedOrders[idx].id);
+          }
+        });
+
+        strandedResults.forEach((result, idx) => {
+          if (result.status === 'fulfilled' && result.value.success) {
+            successfulOrderIds.push(strandedPendingOrders[idx].id);
+          } else {
+            failedOrderIds.push(strandedPendingOrders[idx].id);
           }
         });
 
@@ -962,8 +1137,8 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
           const noIntentOrderIds = group.group_orders
             .filter(
               (o) =>
-                o.status === 'PENDING' ||
-                ((o.status === 'PAYMENT_HELD' || o.status === 'CONFIRMED') && !o.payment_intent_id),
+                (o.status === 'PENDING' || o.status === 'PAYMENT_HELD' || o.status === 'CONFIRMED') &&
+                !o.payment_intent_id,
             )
             .map((o) => o.id);
 

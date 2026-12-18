@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../prisma/prisma.service';
 import { MercadoPagoService } from './infrastructure/mercado-pago.service';
+import { reversePaymentByRemoteStatus } from './infrastructure/prisma-buy-groups.repository';
 
 @Injectable()
 export class BuyGroupsCronService {
@@ -56,6 +57,7 @@ export class BuyGroupsCronService {
 
       const heldTargets: Array<{ orderId: string; groupId: string; paymentIntentId: string }> = [];
       const confirmedTargets: Array<{ orderId: string; groupId: string; paymentIntentId: string }> = [];
+      const strandedPendingTargets: Array<{ orderId: string; groupId: string; paymentIntentId: string }> = [];
       const noPaymentOrderByGroup = new Map<string, string[]>();
 
       for (const group of expiredGroups) {
@@ -72,6 +74,12 @@ export class BuyGroupsCronService {
               groupId: group.id,
               paymentIntentId: order.payment_intent_id,
             });
+          } else if (order.status === 'PENDING' && order.payment_intent_id) {
+            strandedPendingTargets.push({
+              orderId: order.id,
+              groupId: group.id,
+              paymentIntentId: order.payment_intent_id,
+            });
           } else {
             const list = noPaymentOrderByGroup.get(group.id) || [];
             list.push(order.id);
@@ -80,7 +88,7 @@ export class BuyGroupsCronService {
         }
       }
 
-      const [cancelResults, refundResults] = await Promise.all([
+      const [cancelResults, refundResults, strandedResults] = await Promise.all([
         Promise.allSettled(
           heldTargets.map(async (t) => {
             const success = await this.mercadoPago.cancelPayment(
@@ -99,31 +107,39 @@ export class BuyGroupsCronService {
             return { ...t, success };
           }),
         ),
+        Promise.allSettled(
+          strandedPendingTargets.map(async (t) => {
+            const success = await reversePaymentByRemoteStatus(
+              this.mercadoPago,
+              t.paymentIntentId,
+              'expire-pending',
+              t.orderId,
+              this.logger,
+            );
+            return { ...t, success };
+          }),
+        ),
       ]);
 
       const successfulOrderIds: string[] = [];
       const failedOrderIds: string[] = [];
       const failedGroupIds = new Set<string>();
 
-      cancelResults.forEach((result, idx) => {
-        const target = heldTargets[idx];
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(target.orderId);
-        } else {
-          failedOrderIds.push(target.orderId);
-          failedGroupIds.add(target.groupId);
-        }
-      });
-
-      refundResults.forEach((result, idx) => {
-        const target = confirmedTargets[idx];
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(target.orderId);
-        } else {
-          failedOrderIds.push(target.orderId);
-          failedGroupIds.add(target.groupId);
-        }
-      });
+      for (const batch of [
+        { results: cancelResults, targets: heldTargets },
+        { results: refundResults, targets: confirmedTargets },
+        { results: strandedResults, targets: strandedPendingTargets },
+      ]) {
+        batch.results.forEach((result, idx) => {
+          const target = batch.targets[idx];
+          if (result.status === 'fulfilled' && result.value.success) {
+            successfulOrderIds.push(target.orderId);
+          } else {
+            failedOrderIds.push(target.orderId);
+            failedGroupIds.add(target.groupId);
+          }
+        });
+      }
 
       if (failedOrderIds.length > 0) {
         this.logger.error(
@@ -205,6 +221,7 @@ export class BuyGroupsCronService {
       const deleted = await this.prisma.group_orders.deleteMany({
         where: {
           status: 'PENDING',
+          payment_intent_id: null,
           created_at: { lte: threshold },
         },
       });
@@ -213,6 +230,42 @@ export class BuyGroupsCronService {
         this.logger.log(`Limpieza completada: se eliminaron ${deleted.count} órdenes huérfanas en PENDING.`);
       } else {
         this.logger.log('No se encontraron órdenes PENDING colgadas para limpiar.');
+      }
+
+      const strandedOrders = await this.prisma.group_orders.findMany({
+        where: {
+          status: 'PENDING',
+          payment_intent_id: { not: null },
+        },
+        select: { id: true, payment_intent_id: true },
+      });
+
+      if (strandedOrders.length > 0) {
+        let reconciledCount = 0;
+        for (const order of strandedOrders) {
+          if (!order.payment_intent_id) continue;
+          const reversed = await reversePaymentByRemoteStatus(
+            this.mercadoPago,
+            order.payment_intent_id,
+            'cleanup-pending',
+            order.id,
+            this.logger,
+          );
+          if (reversed) {
+            const res = await this.prisma.group_orders.updateMany({
+              where: { id: order.id, status: 'PENDING' },
+              data: { status: 'CANCELLED' },
+            });
+            reconciledCount += res.count;
+          } else {
+            this.logger.error(
+              `No se pudo reconciliar el pago huérfano ${order.payment_intent_id} de la orden ${order.id}; permanecerá en reintento.`,
+            );
+          }
+        }
+        this.logger.log(
+          `Reconciliación de pagos PENDING huérfanos: ${reconciledCount}/${strandedOrders.length} resueltas.`,
+        );
       }
     } catch (error: any) {
       this.logger.error(`Error al limpiar órdenes PENDING colgadas: ${error.message}`);

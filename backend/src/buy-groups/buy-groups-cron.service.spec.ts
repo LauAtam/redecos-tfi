@@ -13,6 +13,7 @@ describe('BuyGroupsCronService', () => {
       updateMany: jest.fn(),
     },
     group_orders: {
+      findMany: jest.fn(),
       updateMany: jest.fn(),
       deleteMany: jest.fn(),
     },
@@ -22,6 +23,7 @@ describe('BuyGroupsCronService', () => {
   const mockMercadoPagoService = {
     cancelPayment: jest.fn(),
     refundPayment: jest.fn(),
+    getPaymentStatus: jest.fn(),
   };
 
   const mockEventEmitter = {
@@ -40,6 +42,7 @@ describe('BuyGroupsCronService', () => {
 
     service = module.get<BuyGroupsCronService>(BuyGroupsCronService);
     jest.clearAllMocks();
+    mockPrismaService.group_orders.findMany.mockResolvedValue([]);
     mockMercadoPagoService.cancelPayment.mockResolvedValue(true);
     mockMercadoPagoService.refundPayment.mockResolvedValue(true);
   });
@@ -151,7 +154,7 @@ describe('BuyGroupsCronService', () => {
   });
 
   describe('handleCleanupPendingOrders', () => {
-    it('should delete PENDING orders older than 5 minutes', async () => {
+    it('should delete unpaid PENDING orders older than 5 minutes without deleting orders with payment_intent_id', async () => {
       mockPrismaService.group_orders.deleteMany.mockResolvedValueOnce({ count: 2 });
 
       await service.handleCleanupPendingOrders();
@@ -159,8 +162,31 @@ describe('BuyGroupsCronService', () => {
       expect(mockPrismaService.group_orders.deleteMany).toHaveBeenCalledWith({
         where: {
           status: 'PENDING',
+          payment_intent_id: null,
           created_at: { lte: expect.any(Date) },
         },
+      });
+    });
+
+    it('should reconcile stranded PENDING orders that have payment_intent_id by inspecting remote MP status and refunding approved payments', async () => {
+      mockPrismaService.group_orders.deleteMany.mockResolvedValueOnce({ count: 0 });
+      mockPrismaService.group_orders.findMany.mockResolvedValueOnce([
+        { id: 'ord-stranded', payment_intent_id: 'mp-stranded-1' },
+      ]);
+      mockMercadoPagoService.getPaymentStatus.mockResolvedValueOnce('approved');
+      mockMercadoPagoService.refundPayment.mockResolvedValueOnce(true);
+      mockPrismaService.group_orders.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      await service.handleCleanupPendingOrders();
+
+      expect(mockMercadoPagoService.getPaymentStatus).toHaveBeenCalledWith('mp-stranded-1');
+      expect(mockMercadoPagoService.refundPayment).toHaveBeenCalledWith(
+        'mp-stranded-1',
+        'cleanup-pending-refund-ord-stranded',
+      );
+      expect(mockPrismaService.group_orders.updateMany).toHaveBeenCalledWith({
+        where: { id: 'ord-stranded', status: 'PENDING' },
+        data: { status: 'CANCELLED' },
       });
     });
   });
