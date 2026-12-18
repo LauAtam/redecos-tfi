@@ -1,0 +1,44 @@
+name: Expire Buy Groups Cron
+
+on:
+  schedule:
+    # 03:05 UTC = 00:05 America/Argentina/Buenos_Aires (UTC-3)
+    - cron: "5 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-expiration:
+    name: Trigger Buy Group Expiration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate required secrets
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BACKEND_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "BACKEND_URL or CRON_SECRET not configured; skipping."
+            exit 1
+          fi
+
+      - name: Call POST /buy-groups/internal/expire (with Render cold-start retry)
+        env:
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          ENDPOINT="${BACKEND_URL%/}/buy-groups/internal/expire"
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt calling $ENDPOINT..."
+            if curl -fsS -X POST "$ENDPOINT" \
+              -H "X-Cron-Secret: ${CRON_SECRET}" \
+              -H "Content-Type: application/json" \
+              --max-time 60; then
+              echo ""
+              echo "Expiration job succeeded."
+              exit 0
+            fi
+            echo "Attempt $attempt failed (possible cold start); retrying in 25s..."
+            sleep 25
+          done
+          echo "Expiration job failed after 3 attempts."
+          exit 1
