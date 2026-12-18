@@ -183,4 +183,109 @@ describe('PrismaBuyGroupsRepository', () => {
     expect(result.totalPurchaseAmount).toBe(1050);
     expect(result.items[0].wholesaleUnitPrice).toBe(525);
   });
+
+  it('should rollback all captures including earlier CONFIRMED orders and mark refunded orders CANCELLED on OUT_OF_STOCK TX failure', async () => {
+    mockPrisma.productos.findUnique
+      .mockResolvedValueOnce({ price: 100, bulk_size: 2, stock: 1 })
+      .mockResolvedValueOnce({ stock: 1 });
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com', customer_id: null });
+
+    const phase1Tx = {
+      $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'prod-1', price: 100, bulk_size: 2, stock: 1 }]),
+      buy_groups: { findFirst: jest.fn().mockResolvedValueOnce({ id: 'grp-race', target_size: 2 }) },
+      group_orders: {
+        deleteMany: jest.fn().mockResolvedValueOnce({ count: 0 }),
+        findMany: jest.fn().mockResolvedValueOnce([{ quantity: 1 }]),
+        create: jest.fn().mockResolvedValueOnce({ id: 'ord-new' }),
+      },
+    };
+    const closeTx = {
+      $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'grp-race', status: 'OPEN' }]),
+      productos: { updateMany: jest.fn().mockResolvedValueOnce({ count: 0 }) }, // OUT_OF_STOCK
+    };
+    const reconcileTx = {
+      group_orders: { updateMany: jest.fn().mockResolvedValueOnce({ count: 2 }) },
+      buy_groups: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }) },
+    };
+
+    mockPrisma.$transaction
+      .mockImplementationOnce(async (cb: any) => cb(phase1Tx))
+      .mockImplementationOnce(async (cb: any) => cb(closeTx))
+      .mockImplementationOnce(async (cb: any) => cb(reconcileTx));
+
+    mockMp.createPreauthorizedPayment.mockResolvedValueOnce({ id: 'mp-new', status: 'authorized' });
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({ status: 'OPEN', target_size: 2 });
+    mockPrisma.group_orders.findUnique.mockResolvedValueOnce({ id: 'ord-new', status: 'PENDING' });
+    mockPrisma.group_orders.update.mockResolvedValueOnce({ id: 'ord-new', status: 'PAYMENT_HELD' });
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      { id: 'ord-prev-conf', quantity: 1, payment_intent_id: 'mp-prev', status: 'CONFIRMED' },
+      { id: 'ord-new', quantity: 1, payment_intent_id: 'mp-new', status: 'PAYMENT_HELD' },
+    ]);
+    mockMp.capturePayment.mockResolvedValueOnce(true);
+    mockMp.refundPayment.mockResolvedValue(true);
+
+    await expect(
+      repo.joinOrCreateGroup('user-1', {
+        productId: 'prod-1',
+        nodeId: 'node-1',
+        quantity: 1,
+        paymentToken: 'tok',
+        paymentMethodId: 'visa',
+        cardholderEmail: 'u@test.com',
+      }),
+    ).rejects.toThrow(/OUT_OF_STOCK/);
+
+    // Both previous CONFIRMED order AND newly captured order must be refunded!
+    expect(mockMp.refundPayment).toHaveBeenCalledWith('mp-prev', 'txrollback-refund-ord-prev-conf');
+    expect(mockMp.refundPayment).toHaveBeenCalledWith('mp-new', 'txrollback-refund-ord-new');
+    expect(reconcileTx.group_orders.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['ord-prev-conf', 'ord-new'] } },
+      data: { status: 'CANCELLED' },
+    });
+    expect(reconcileTx.buy_groups.updateMany).toHaveBeenCalledWith({
+      where: { id: 'grp-race', status: 'OPEN' },
+      data: expect.objectContaining({ status: 'CANCELLED' }),
+    });
+  });
+
+  it('should reverse in-flight payment immediately if group closed/cancelled before Phase 3 persisted payment_intent_id', async () => {
+    mockPrisma.productos.findUnique.mockResolvedValueOnce({ price: 100, bulk_size: 2, stock: 5 });
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com', customer_id: null });
+
+    const phase1Tx = {
+      $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'prod-1', price: 100, bulk_size: 2, stock: 5 }]),
+      buy_groups: { findFirst: jest.fn().mockResolvedValueOnce({ id: 'grp-closed', target_size: 2 }) },
+      group_orders: {
+        deleteMany: jest.fn().mockResolvedValueOnce({ count: 0 }),
+        findMany: jest.fn().mockResolvedValueOnce([]),
+        create: jest.fn().mockResolvedValueOnce({ id: 'ord-inflight' }),
+      },
+    };
+    mockPrisma.$transaction.mockImplementationOnce(async (cb: any) => cb(phase1Tx));
+    mockMp.createPreauthorizedPayment.mockResolvedValueOnce({ id: 'mp-inflight', status: 'authorized' });
+
+    // Concurrently cancelled while MP call was in flight
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({ status: 'CANCELLED', target_size: 2 });
+    mockPrisma.group_orders.findUnique.mockResolvedValueOnce({ id: 'ord-inflight', status: 'CANCELLED' });
+    mockMp.cancelPayment.mockResolvedValueOnce(true);
+
+    await expect(
+      repo.joinOrCreateGroup('user-1', {
+        productId: 'prod-1',
+        nodeId: 'node-1',
+        quantity: 1,
+        paymentToken: 'tok',
+        paymentMethodId: 'visa',
+        cardholderEmail: 'u@test.com',
+      }),
+    ).rejects.toThrow(/revertido/i);
+
+    expect(mockMp.cancelPayment).toHaveBeenCalledWith('mp-inflight', 'closed-cancel-ord-inflight');
+    expect(mockPrisma.group_orders.updateMany).toHaveBeenCalledWith({
+      where: { id: 'ord-inflight' },
+      data: { status: 'CANCELLED', payment_intent_id: 'mp-inflight' },
+    });
+  });
 });

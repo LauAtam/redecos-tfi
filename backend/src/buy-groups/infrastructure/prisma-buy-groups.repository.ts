@@ -21,6 +21,7 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
   private readonly logger = new Logger(PrismaBuyGroupsRepository.name);
   private readonly groupLocks = new Map<string, Promise<void>>();
+  private readonly productLocks = new Map<string, Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -28,24 +29,36 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  private async withGroupLock<T>(groupId: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.groupLocks.get(groupId) || Promise.resolve();
+  private async acquireNamedLock<T>(
+    lockMap: Map<string, Promise<void>>,
+    key: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const previous = lockMap.get(key) || Promise.resolve();
     let release!: () => void;
     const current = new Promise<void>((resolve) => {
       release = resolve;
     });
     const chained = previous.then(() => current, () => current);
-    this.groupLocks.set(groupId, chained);
+    lockMap.set(key, chained);
 
     await previous.catch(() => undefined);
     try {
       return await fn();
     } finally {
       release();
-      if (this.groupLocks.get(groupId) === chained) {
-        this.groupLocks.delete(groupId);
+      if (lockMap.get(key) === chained) {
+        lockMap.delete(key);
       }
     }
+  }
+
+  private withGroupLock<T>(groupId: string, fn: () => Promise<T>): Promise<T> {
+    return this.acquireNamedLock(this.groupLocks, groupId, fn);
+  }
+
+  private withProductLock<T>(productId: string, fn: () => Promise<T>): Promise<T> {
+    return this.acquireNamedLock(this.productLocks, productId, fn);
   }
 
   private getBuenosAiresEndOfDay(): Date {
@@ -56,6 +69,67 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     expiresAtBaires.setHours(23, 59, 59, 999);
     const diffMs = expiresAtBaires.getTime() - nowBaires.getTime();
     return new Date(Date.now() + diffMs);
+  }
+
+  /**
+   * Reverts Mercado Pago holds/captures for a list of orders and reconciles DB state
+   * so only verified-reversed orders become CANCELLED (never losing un-refunded payments).
+   */
+  private async reverseOrdersAndReconcileGroup(
+    groupId: string,
+    orders: Array<{ id: string; status: string; payment_intent_id?: string | null }>,
+    options: { cancelGroupIfClean: boolean; keyPrefix: string },
+  ): Promise<{ reversedIds: string[]; failedIds: string[] }> {
+    const withPayment = orders.filter((o) => !!o.payment_intent_id);
+    const withoutPaymentIds = orders
+      .filter((o) => !o.payment_intent_id && o.status !== 'CANCELLED')
+      .map((o) => o.id);
+
+    const settled = await Promise.allSettled(
+      withPayment.map(async (o) => {
+        const success =
+          o.status === 'CONFIRMED'
+            ? await this.mercadoPago.refundPayment(
+                o.payment_intent_id!,
+                `${options.keyPrefix}-refund-${o.id}`,
+              )
+            : await this.mercadoPago.cancelPayment(
+                o.payment_intent_id!,
+                `${options.keyPrefix}-cancel-${o.id}`,
+              );
+        return { orderId: o.id, success };
+      }),
+    );
+
+    const reversedIds: string[] = [...withoutPaymentIds];
+    const failedIds: string[] = [];
+
+    settled.forEach((res, idx) => {
+      const target = withPayment[idx];
+      if (res.status === 'fulfilled' && res.value.success) {
+        reversedIds.push(target.id);
+      } else {
+        failedIds.push(target.id);
+      }
+    });
+
+    await this.prisma.$transaction(async (tx) => {
+      if (reversedIds.length > 0) {
+        await tx.group_orders.updateMany({
+          where: { id: { in: reversedIds } },
+          data: { status: 'CANCELLED' },
+        });
+      }
+
+      if (options.cancelGroupIfClean && failedIds.length === 0) {
+        await tx.buy_groups.updateMany({
+          where: { id: groupId, status: 'OPEN' },
+          data: { status: 'CANCELLED', closed_at: new Date() },
+        });
+      }
+    });
+
+    return { reversedIds, failedIds };
   }
 
   async getActiveGroups(nodeId: string): Promise<any> {
@@ -123,75 +197,13 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         return;
       }
 
-      const heldOrders = group.group_orders.filter(
-        (o) => o.status === 'PAYMENT_HELD' && o.payment_intent_id,
-      );
-      const confirmedOrders = group.group_orders.filter(
-        (o) => o.status === 'CONFIRMED' && o.payment_intent_id,
-      );
-      const noPaymentOrders = group.group_orders.filter(
-        (o) => o.status === 'PENDING' || !o.payment_intent_id,
+      const { failedIds } = await this.reverseOrdersAndReconcileGroup(
+        expiredGroupId,
+        group.group_orders,
+        { cancelGroupIfClean: true, keyPrefix: 'expire' },
       );
 
-      const [cancelResults, refundResults] = await Promise.all([
-        Promise.allSettled(
-          heldOrders.map(async (o) => ({
-            orderId: o.id,
-            success: await this.mercadoPago.cancelPayment(
-              o.payment_intent_id!,
-              `expire-cancel-${o.id}`,
-            ),
-          })),
-        ),
-        Promise.allSettled(
-          confirmedOrders.map(async (o) => ({
-            orderId: o.id,
-            success: await this.mercadoPago.refundPayment(
-              o.payment_intent_id!,
-              `expire-refund-${o.id}`,
-            ),
-          })),
-        ),
-      ]);
-
-      const successfulOrderIds: string[] = [];
-      const failedOrderIds: string[] = [];
-
-      cancelResults.forEach((result, idx) => {
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(heldOrders[idx].id);
-        } else {
-          failedOrderIds.push(heldOrders[idx].id);
-        }
-      });
-
-      refundResults.forEach((result, idx) => {
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(confirmedOrders[idx].id);
-        } else {
-          failedOrderIds.push(confirmedOrders[idx].id);
-        }
-      });
-
-      const orderIdsToCancel = [...successfulOrderIds, ...noPaymentOrders.map((o) => o.id)];
-
-      await this.prisma.$transaction(async (tx) => {
-        if (orderIdsToCancel.length > 0) {
-          await tx.group_orders.updateMany({
-            where: { id: { in: orderIdsToCancel } },
-            data: { status: 'CANCELLED' },
-          });
-        }
-
-        if (failedOrderIds.length === 0) {
-          await tx.buy_groups.updateMany({
-            where: { id: expiredGroupId, status: 'OPEN' },
-            data: { status: 'CANCELLED', closed_at: new Date() },
-          });
-        }
-      });
-
-      if (failedOrderIds.length > 0) {
+      if (failedIds.length > 0) {
         throw new BadRequestException(
           'No se pudo liberar el grupo vencido anterior porque falló una devolución en Mercado Pago. Intentá nuevamente en unos instantes.',
         );
@@ -360,7 +372,12 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
       reservation = await this.reserveUnitInPhase1(userId, dto);
     }
 
-    if (!reservation.groupId || !reservation.tempOrderId || !reservation.targetSize || reservation.unitPrice === undefined) {
+    if (
+      !reservation.groupId ||
+      !reservation.tempOrderId ||
+      !reservation.targetSize ||
+      reservation.unitPrice === undefined
+    ) {
       throw new BadRequestException('No se pudo inicializar la reserva del grupo de compra.');
     }
 
@@ -403,211 +420,213 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
 
     const initialOrderStatus = paymentResult.status === 'approved' ? 'CONFIRMED' : 'PAYMENT_HELD';
 
-    // --- FASE 3: Confirmación de orden y evaluación serializada de completitud ---
-    let newOrder: any;
-    try {
-      newOrder = await this.prisma.group_orders.update({
-        where: { id: tempOrderId },
-        data: {
-          status: initialOrderStatus,
-          payment_intent_id: paymentResult.id,
-        },
-      });
-    } catch (error: any) {
-      try {
-        if (initialOrderStatus === 'CONFIRMED') {
-          await this.mercadoPago.refundPayment(paymentResult.id, `rollback-${tempOrderId}`);
-        } else {
-          await this.mercadoPago.cancelPayment(paymentResult.id, `rollback-${tempOrderId}`);
-        }
-      } catch (revertErr) {
-        this.logger.error(`Fallo al revertir cargo ${paymentResult.id} tras error DB`, revertErr);
-      }
-      await this.prisma.group_orders.deleteMany({ where: { id: tempOrderId } }).catch(() => undefined);
-      await this.cleanupEmptyGroup(groupId);
-      throw new BadRequestException(`No se pudo confirmar tu reserva de compra: ${error.message}`);
-    }
-
-    return await this.withGroupLock(groupId, async () => {
-      const currentGroup = await this.prisma.buy_groups.findUnique({
-        where: { id: groupId },
-        select: { status: true, target_size: true },
-      });
-
-      if (!currentGroup || currentGroup.status !== 'OPEN') {
-        const latestOrder = await this.prisma.group_orders.findUnique({
+    // --- FASE 3: Confirmación de orden y cierre serializado en orden canónico (productLock -> groupLock) ---
+    return await this.withProductLock(dto.productId, () =>
+      this.withGroupLock(groupId, async () => {
+        const currentGroup = await this.prisma.buy_groups.findUnique({
+          where: { id: groupId },
+          select: { status: true, target_size: true },
+        });
+        const currentTempOrder = await this.prisma.group_orders.findUnique({
           where: { id: tempOrderId },
         });
-        if (latestOrder?.status === 'CONFIRMED') {
-          return latestOrder;
-        }
 
-        if (initialOrderStatus === 'CONFIRMED') {
-          await this.mercadoPago.refundPayment(paymentResult.id, `closed-refund-${tempOrderId}`);
-        } else {
-          await this.mercadoPago.cancelPayment(paymentResult.id, `closed-cancel-${tempOrderId}`);
-        }
-        await this.prisma.group_orders.updateMany({
-          where: { id: tempOrderId },
-          data: { status: 'CANCELLED' },
-        });
-        throw new BadRequestException(
-          'El grupo ya cerró o fue cancelado mientras se procesaba tu pago. Tu pago fue revertido.',
-        );
-      }
+        if (
+          !currentGroup ||
+          currentGroup.status !== 'OPEN' ||
+          !currentTempOrder ||
+          currentTempOrder.status !== 'PENDING'
+        ) {
+          if (currentTempOrder?.status === 'CONFIRMED') {
+            return currentTempOrder;
+          }
 
-      const activeOrders = await this.prisma.group_orders.findMany({
-        where: {
-          group_id: groupId,
-          status: { in: ['PAYMENT_HELD', 'CONFIRMED'] },
-        },
-        select: { id: true, quantity: true, payment_intent_id: true, status: true },
-      });
+          const reversed =
+            initialOrderStatus === 'CONFIRMED'
+              ? await this.mercadoPago.refundPayment(paymentResult.id, `closed-refund-${tempOrderId}`)
+              : await this.mercadoPago.cancelPayment(paymentResult.id, `closed-cancel-${tempOrderId}`);
 
-      const totalGathered = activeOrders.reduce((sum, o) => sum + (o.quantity || 0), 0);
-      const groupTargetSize = currentGroup.target_size || targetSize;
+          await this.prisma.group_orders.updateMany({
+            where: { id: tempOrderId },
+            data: {
+              status: reversed ? 'CANCELLED' : initialOrderStatus,
+              payment_intent_id: paymentResult.id,
+            },
+          });
 
-      if (totalGathered < groupTargetSize) {
-        return newOrder;
-      }
-
-      // Verificar stock actual antes de disparar capturas externas en MP
-      const freshProduct = await this.prisma.productos.findUnique({
-        where: { id: dto.productId },
-        select: { stock: true },
-      });
-      if (!freshProduct || Number(freshProduct.stock) <= 0) {
-        if (initialOrderStatus === 'CONFIRMED') {
-          await this.mercadoPago.refundPayment(paymentResult.id, `nostock-refund-${tempOrderId}`);
-        } else {
-          await this.mercadoPago.cancelPayment(paymentResult.id, `nostock-cancel-${tempOrderId}`);
-        }
-        await this.prisma.group_orders.updateMany({
-          where: { id: tempOrderId },
-          data: { status: 'CANCELLED' },
-        });
-        throw new BadRequestException('El producto se quedó sin stock antes de cerrar el grupo.');
-      }
-
-      const heldToCapture = activeOrders.filter(
-        (o) => o.payment_intent_id && o.status === 'PAYMENT_HELD',
-      );
-
-      const captureResults = await Promise.allSettled(
-        heldToCapture.map(async (o) => {
-          const success = await this.mercadoPago.capturePayment(
-            o.payment_intent_id!,
-            `capture-${o.id}`,
+          throw new BadRequestException(
+            'El grupo ya cerró o fue cancelado mientras se procesaba tu pago. Tu pago fue revertido.',
           );
-          return { orderId: o.id, paymentIntentId: o.payment_intent_id!, success };
-        }),
-      );
+        }
 
-      const successfulOrderIds: string[] = [];
-      const newlyCapturedOrders: Array<{ id: string; paymentIntentId: string }> = [];
-      const failedOrderIds: string[] = [];
+        let newOrder: any;
+        try {
+          newOrder = await this.prisma.group_orders.update({
+            where: { id: tempOrderId },
+            data: {
+              status: initialOrderStatus,
+              payment_intent_id: paymentResult.id,
+            },
+          });
+        } catch (error: any) {
+          const reversed =
+            initialOrderStatus === 'CONFIRMED'
+              ? await this.mercadoPago.refundPayment(paymentResult.id, `rollback-${tempOrderId}`)
+              : await this.mercadoPago.cancelPayment(paymentResult.id, `rollback-${tempOrderId}`);
 
-      for (let idx = 0; idx < captureResults.length; idx++) {
-        const result = captureResults[idx];
-        const target = heldToCapture[idx];
+          if (reversed) {
+            await this.prisma.group_orders.deleteMany({ where: { id: tempOrderId } }).catch(() => undefined);
+            await this.cleanupEmptyGroup(groupId);
+          }
+          throw new BadRequestException(`No se pudo confirmar tu reserva de compra: ${error.message}`);
+        }
 
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(target.id);
-          newlyCapturedOrders.push({ id: target.id, paymentIntentId: target.payment_intent_id! });
-        } else {
-          // Verificar en MP por si ya fue capturado (evita marcar como CANCELLED un cobro exitoso)
-          const remoteStatus = await this.mercadoPago.getPaymentStatus(target.payment_intent_id!);
-          if (remoteStatus === 'approved') {
+        const activeOrders = await this.prisma.group_orders.findMany({
+          where: {
+            group_id: groupId,
+            status: { in: ['PAYMENT_HELD', 'CONFIRMED'] },
+          },
+          select: { id: true, quantity: true, payment_intent_id: true, status: true },
+        });
+
+        const totalGathered = activeOrders.reduce((sum, o) => sum + (o.quantity || 0), 0);
+        const groupTargetSize = currentGroup.target_size || targetSize;
+
+        if (totalGathered < groupTargetSize) {
+          return newOrder;
+        }
+
+        // Bajo productLock: verificar stock actual antes de disparar capturas externas en MP
+        const freshProduct = await this.prisma.productos.findUnique({
+          where: { id: dto.productId },
+          select: { stock: true },
+        });
+
+        if (!freshProduct || Number(freshProduct.stock) <= 0) {
+          await this.reverseOrdersAndReconcileGroup(groupId, activeOrders, {
+            cancelGroupIfClean: true,
+            keyPrefix: 'nostock',
+          });
+          throw new BadRequestException('El producto se quedó sin stock antes de cerrar el grupo.');
+        }
+
+        const heldToCapture = activeOrders.filter(
+          (o) => o.payment_intent_id && o.status === 'PAYMENT_HELD',
+        );
+
+        const captureResults = await Promise.allSettled(
+          heldToCapture.map(async (o) => {
+            const success = await this.mercadoPago.capturePayment(
+              o.payment_intent_id!,
+              `capture-${o.id}`,
+            );
+            return { orderId: o.id, paymentIntentId: o.payment_intent_id!, success };
+          }),
+        );
+
+        const successfulOrderIds: string[] = [];
+        const failedOrderIds: string[] = [];
+
+        for (let idx = 0; idx < captureResults.length; idx++) {
+          const result = captureResults[idx];
+          const target = heldToCapture[idx];
+
+          if (result.status === 'fulfilled' && result.value.success) {
             successfulOrderIds.push(target.id);
-            newlyCapturedOrders.push({ id: target.id, paymentIntentId: target.payment_intent_id! });
           } else {
-            failedOrderIds.push(target.id);
+            const remoteStatus = await this.mercadoPago.getPaymentStatus(target.payment_intent_id!);
+            if (remoteStatus === 'approved') {
+              successfulOrderIds.push(target.id);
+            } else {
+              failedOrderIds.push(target.id);
+            }
           }
         }
-      }
 
-      const allCapturesSuccessful = failedOrderIds.length === 0;
+        const allCapturesSuccessful = failedOrderIds.length === 0;
 
-      try {
-        await this.prisma.$transaction(async (tx) => {
-          const lockedGroupRows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
-            SELECT id, status FROM buy_groups WHERE id = ${groupId}::uuid FOR UPDATE
-          `;
-          if (!lockedGroupRows?.[0] || lockedGroupRows[0].status !== 'OPEN') {
-            throw new Error('GROUP_ALREADY_CLOSED');
-          }
-
-          if (allCapturesSuccessful) {
-            const decremented = await tx.productos.updateMany({
-              where: { id: dto.productId, stock: { gt: 0 } },
-              data: { stock: { decrement: 1 } },
-            });
-            if (decremented.count === 0) {
-              throw new Error('OUT_OF_STOCK');
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            const lockedGroupRows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+              SELECT id, status FROM buy_groups WHERE id = ${groupId}::uuid FOR UPDATE
+            `;
+            if (!lockedGroupRows?.[0] || lockedGroupRows[0].status !== 'OPEN') {
+              throw new Error('GROUP_ALREADY_CLOSED');
             }
 
-            await tx.buy_groups.update({
-              where: { id: groupId },
-              data: {
-                status: 'COMPLETED',
-                closed_at: new Date(),
-              },
-            });
-          } else {
-            this.logger.warn(
-              `Falla parcial de cobros en grupo ${groupId}. Exitosas: ${successfulOrderIds.length}, Fallidas: ${failedOrderIds.length}. El grupo permanece OPEN.`,
-            );
-          }
+            if (allCapturesSuccessful) {
+              const decremented = await tx.productos.updateMany({
+                where: { id: dto.productId, stock: { gt: 0 } },
+                data: { stock: { decrement: 1 } },
+              });
+              if (decremented.count === 0) {
+                throw new Error('OUT_OF_STOCK');
+              }
 
-          if (successfulOrderIds.length > 0) {
-            await tx.group_orders.updateMany({
-              where: { id: { in: successfulOrderIds } },
-              data: { status: 'CONFIRMED' },
-            });
-          }
+              await tx.buy_groups.update({
+                where: { id: groupId },
+                data: {
+                  status: 'COMPLETED',
+                  closed_at: new Date(),
+                },
+              });
+            } else {
+              this.logger.warn(
+                `Falla parcial de cobros en grupo ${groupId}. Exitosas: ${successfulOrderIds.length}, Fallidas: ${failedOrderIds.length}. El grupo permanece OPEN.`,
+              );
+            }
 
-          if (failedOrderIds.length > 0) {
-            await tx.group_orders.updateMany({
-              where: { id: { in: failedOrderIds } },
-              data: { status: 'CANCELLED' },
-            });
-          }
-        });
-      } catch (updateError: any) {
-        this.logger.error(
-          `Error en TX de cierre del grupo ${groupId} (${updateError.message}). Revirtiendo capturas nuevas...`,
-        );
+            if (successfulOrderIds.length > 0) {
+              await tx.group_orders.updateMany({
+                where: { id: { in: successfulOrderIds } },
+                data: { status: 'CONFIRMED' },
+              });
+            }
 
-        await Promise.allSettled([
-          ...newlyCapturedOrders.map((captured) =>
-            this.mercadoPago.refundPayment(captured.paymentIntentId, `rollback-${captured.id}`),
-          ),
-          ...(initialOrderStatus === 'CONFIRMED'
-            ? [this.mercadoPago.refundPayment(paymentResult.id, `rollback-${tempOrderId}`)]
-            : []),
-        ]);
+            if (failedOrderIds.length > 0) {
+              await tx.group_orders.updateMany({
+                where: { id: { in: failedOrderIds } },
+                data: { status: 'CANCELLED' },
+              });
+            }
+          });
+        } catch (updateError: any) {
+          this.logger.error(
+            `Error en TX de cierre del grupo ${groupId} (${updateError.message}). Revirtiendo cobros y reconciliando DB...`,
+          );
 
-        throw new BadRequestException(
-          `No se pudo consolidar el grupo y confirmar el cierre: ${updateError.message}`,
-        );
-      }
+          const newlyCapturedSet = new Set(successfulOrderIds);
+          const ordersToReverse = activeOrders.map((o) =>
+            newlyCapturedSet.has(o.id) ? { ...o, status: 'CONFIRMED' } : o,
+          );
 
-      if (failedOrderIds.includes(newOrder.id)) {
-        throw new BadRequestException(
-          'Tu pago pre-autorizado no pudo ser capturado al cerrar el grupo. Verificá tu tarjeta o reintentá.',
-        );
-      }
+          await this.reverseOrdersAndReconcileGroup(groupId, ordersToReverse, {
+            cancelGroupIfClean: updateError.message === 'OUT_OF_STOCK',
+            keyPrefix: 'txrollback',
+          });
 
-      if (successfulOrderIds.includes(newOrder.id)) {
-        newOrder.status = 'CONFIRMED';
-      }
+          throw new BadRequestException(
+            `No se pudo consolidar el grupo y confirmar el cierre: ${updateError.message}`,
+          );
+        }
 
-      if (allCapturesSuccessful) {
-        this.emitGroupEvent(groupId, 'buyGroup.consolidated');
-      }
+        if (failedOrderIds.includes(newOrder.id)) {
+          throw new BadRequestException(
+            'Tu pago pre-autorizado no pudo ser capturado al cerrar el grupo. Verificá tu tarjeta o reintentá.',
+          );
+        }
 
-      return newOrder;
-    });
+        if (successfulOrderIds.includes(newOrder.id)) {
+          newOrder.status = 'CONFIRMED';
+        }
+
+        if (allCapturesSuccessful) {
+          this.emitGroupEvent(groupId, 'buyGroup.consolidated');
+        }
+
+        return newOrder;
+      }),
+    );
   }
 
   private async emitGroupEvent(groupId: string, eventName: string) {
@@ -802,188 +821,190 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     callerRole?: string,
     callerId?: string,
   ): Promise<any> {
-    const group = await this.prisma.buy_groups.findUnique({
-      where: { id },
-      include: { group_orders: true },
-    });
+    return await this.withGroupLock(id, async () => {
+      const group = await this.prisma.buy_groups.findUnique({
+        where: { id },
+        include: { group_orders: true },
+      });
 
-    if (!group) {
-      throw new BadRequestException('El grupo de compra especificado no existe.');
-    }
-
-    if (callerRole === 'NODO') {
-      if (!callerId) {
-        throw new ForbiddenException('Identidad de coordinador requerida.');
+      if (!group) {
+        throw new BadRequestException('El grupo de compra especificado no existe.');
       }
-      const coordinatorNodeId = await this.getCoordinatorNodeId(callerId);
-      if (!coordinatorNodeId || group.node_id !== coordinatorNodeId) {
-        throw new ForbiddenException('No tiene permisos para modificar grupos de otros nodos.');
-      }
-      const allowedNodoStatuses = ['READY_FOR_PICKUP', 'FINALIZED'];
-      if (!allowedNodoStatuses.includes(status)) {
-        throw new ForbiddenException(
-          `Un Coordinador de Nodo sólo puede actualizar estados a: ${allowedNodoStatuses.join(', ')}`,
-        );
-      }
-    }
 
-    const allowedNextStatuses = ALLOWED_TRANSITIONS[group.status] ?? [];
-    if (!allowedNextStatuses.includes(status)) {
-      throw new BadRequestException(
-        `Transición de estado inválida: no se puede pasar de ${group.status} a ${status}.`,
-      );
-    }
-
-    if (status === 'PROCESSING_ORDER') {
-      const gathered = group.group_orders
-        .filter((o) => o.status === 'CONFIRMED' || o.status === 'PAYMENT_HELD')
-        .reduce((sum, o) => sum + (o.quantity || 0), 0);
-      if (gathered < group.target_size) {
-        throw new BadRequestException(
-          `No se puede cambiar el estado a ${status} porque el grupo de compra no ha alcanzado las unidades del bulto (${gathered}/${group.target_size}).`,
-        );
-      }
-    }
-
-    const successfulOrderIds: string[] = [];
-    const failedOrderIds: string[] = [];
-
-    if (status === 'CANCELLED') {
-      const pendingOrders = group.group_orders.filter(
-        (o) => o.status === 'PAYMENT_HELD' && o.payment_intent_id,
-      );
-      const confirmedOrders = group.group_orders.filter(
-        (o) => o.status === 'CONFIRMED' && o.payment_intent_id,
-      );
-
-      const [cancelResults, refundResults] = await Promise.all([
-        Promise.allSettled(
-          pendingOrders.map(async (o) => ({
-            orderId: o.id,
-            success: await this.mercadoPago.cancelPayment(
-              o.payment_intent_id!,
-              `admin-cancel-${o.id}`,
-            ),
-          })),
-        ),
-        Promise.allSettled(
-          confirmedOrders.map(async (o) => ({
-            orderId: o.id,
-            success: await this.mercadoPago.refundPayment(
-              o.payment_intent_id!,
-              `admin-refund-${o.id}`,
-            ),
-          })),
-        ),
-      ]);
-
-      cancelResults.forEach((result, idx) => {
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(pendingOrders[idx].id);
-        } else {
-          failedOrderIds.push(pendingOrders[idx].id);
+      if (callerRole === 'NODO') {
+        if (!callerId) {
+          throw new ForbiddenException('Identidad de coordinador requerida.');
         }
-      });
-
-      refundResults.forEach((result, idx) => {
-        if (result.status === 'fulfilled' && result.value.success) {
-          successfulOrderIds.push(confirmedOrders[idx].id);
-        } else {
-          failedOrderIds.push(confirmedOrders[idx].id);
+        const coordinatorNodeId = await this.getCoordinatorNodeId(callerId);
+        if (!coordinatorNodeId || group.node_id !== coordinatorNodeId) {
+          throw new ForbiddenException('No tiene permisos para modificar grupos de otros nodos.');
         }
-      });
-
-      if (successfulOrderIds.length > 0 && failedOrderIds.length > 0) {
-        await this.prisma.group_orders.updateMany({
-          where: { id: { in: successfulOrderIds } },
-          data: { status: 'CANCELLED' },
-        });
+        const allowedNodoStatuses = ['READY_FOR_PICKUP', 'FINALIZED'];
+        if (!allowedNodoStatuses.includes(status)) {
+          throw new ForbiddenException(
+            `Un Coordinador de Nodo sólo puede actualizar estados a: ${allowedNodoStatuses.join(', ')}`,
+          );
+        }
       }
 
-      if (failedOrderIds.length > 0) {
+      const allowedNextStatuses = ALLOWED_TRANSITIONS[group.status] ?? [];
+      if (!allowedNextStatuses.includes(status)) {
         throw new BadRequestException(
-          `No se pudieron liberar o reembolsar ${failedOrderIds.length} pagos en Mercado Pago. El grupo no fue cancelado para permitir reintentos.`,
-        );
-      }
-    }
-
-    const updateData: any = { status };
-    if (status === 'FINALIZED' || status === 'CANCELLED') {
-      updateData.closed_at = new Date();
-    }
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.buy_groups.updateMany({
-        where: { id, status: group.status },
-        data: updateData,
-      });
-
-      if (updated.count === 0) {
-        throw new BadRequestException(
-          'El estado del grupo cambió de forma concurrente. Recargá e intentá nuevamente.',
+          `Transición de estado inválida: no se puede pasar de ${group.status} a ${status}.`,
         );
       }
 
-      if (status === 'FINALIZED') {
-        await tx.group_orders.updateMany({
-          where: { group_id: id, status: 'CONFIRMED' },
-          data: { status: 'FINALIZED' },
-        });
+      if (status === 'PROCESSING_ORDER') {
+        const gathered = group.group_orders
+          .filter((o) => o.status === 'CONFIRMED' || o.status === 'PAYMENT_HELD')
+          .reduce((sum, o) => sum + (o.quantity || 0), 0);
+        if (gathered < group.target_size) {
+          throw new BadRequestException(
+            `No se puede cambiar el estado a ${status} porque el grupo de compra no ha alcanzado las unidades del bulto (${gathered}/${group.target_size}).`,
+          );
+        }
       }
+
+      const successfulOrderIds: string[] = [];
+      const failedOrderIds: string[] = [];
 
       if (status === 'CANCELLED') {
-        if (group.status === 'COMPLETED' || group.status === 'PROCESSING_ORDER') {
-          await tx.productos.update({
-            where: { id: group.product_id },
-            data: { stock: { increment: 1 } },
-          });
-        }
+        const pendingOrders = group.group_orders.filter(
+          (o) => o.status === 'PAYMENT_HELD' && o.payment_intent_id,
+        );
+        const confirmedOrders = group.group_orders.filter(
+          (o) => o.status === 'CONFIRMED' && o.payment_intent_id,
+        );
 
-        const noIntentOrderIds = group.group_orders
-          .filter(
-            (o) =>
-              o.status === 'PENDING' ||
-              ((o.status === 'PAYMENT_HELD' || o.status === 'CONFIRMED') && !o.payment_intent_id),
-          )
-          .map((o) => o.id);
+        const [cancelResults, refundResults] = await Promise.all([
+          Promise.allSettled(
+            pendingOrders.map(async (o) => ({
+              orderId: o.id,
+              success: await this.mercadoPago.cancelPayment(
+                o.payment_intent_id!,
+                `admin-cancel-${o.id}`,
+              ),
+            })),
+          ),
+          Promise.allSettled(
+            confirmedOrders.map(async (o) => ({
+              orderId: o.id,
+              success: await this.mercadoPago.refundPayment(
+                o.payment_intent_id!,
+                `admin-refund-${o.id}`,
+              ),
+            })),
+          ),
+        ]);
 
-        const ordersToCancel = [...successfulOrderIds, ...noIntentOrderIds];
-        if (ordersToCancel.length > 0) {
-          await tx.group_orders.updateMany({
-            where: { id: { in: ordersToCancel } },
+        cancelResults.forEach((result, idx) => {
+          if (result.status === 'fulfilled' && result.value.success) {
+            successfulOrderIds.push(pendingOrders[idx].id);
+          } else {
+            failedOrderIds.push(pendingOrders[idx].id);
+          }
+        });
+
+        refundResults.forEach((result, idx) => {
+          if (result.status === 'fulfilled' && result.value.success) {
+            successfulOrderIds.push(confirmedOrders[idx].id);
+          } else {
+            failedOrderIds.push(confirmedOrders[idx].id);
+          }
+        });
+
+        if (successfulOrderIds.length > 0 && failedOrderIds.length > 0) {
+          await this.prisma.group_orders.updateMany({
+            where: { id: { in: successfulOrderIds } },
             data: { status: 'CANCELLED' },
           });
         }
+
+        if (failedOrderIds.length > 0) {
+          throw new BadRequestException(
+            `No se pudieron liberar o reembolsar ${failedOrderIds.length} pagos en Mercado Pago. El grupo no fue cancelado para permitir reintentos.`,
+          );
+        }
       }
 
-      return await tx.buy_groups.findUnique({ where: { id } });
-    });
+      const updateData: any = { status };
+      if (status === 'FINALIZED' || status === 'CANCELLED') {
+        updateData.closed_at = new Date();
+      }
 
-    if (status === 'SHIPPED') this.emitGroupEvent(id, 'buyGroup.shipped');
-    if (status === 'READY_FOR_PICKUP') this.emitGroupEvent(id, 'buyGroup.readyForPickup');
-    if (status === 'FINALIZED') this.emitGroupEvent(id, 'buyGroup.retrieved');
-    if (status === 'CANCELLED') {
-      const fullGroup = await this.prisma.buy_groups.findUnique({
-        where: { id },
-        include: {
-          productos: true,
-          group_orders: {
-            include: { profiles: { select: { email: true } } },
-          },
-        },
-      });
-      const emails = (fullGroup?.group_orders || [])
-        .map((o) => o.profiles?.email)
-        .filter((e): e is string => !!e);
-      if (emails.length > 0) {
-        this.eventEmitter.emit('buyGroup.cancelled', {
-          emails,
-          groupName: fullGroup?.productos?.name || 'Compra colectiva',
+      const result = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.buy_groups.updateMany({
+          where: { id, status: group.status },
+          data: updateData,
         });
-      }
-    }
 
-    return result;
+        if (updated.count === 0) {
+          throw new BadRequestException(
+            'El estado del grupo cambió de forma concurrente. Recargá e intentá nuevamente.',
+          );
+        }
+
+        if (status === 'FINALIZED') {
+          await tx.group_orders.updateMany({
+            where: { group_id: id, status: 'CONFIRMED' },
+            data: { status: 'FINALIZED' },
+          });
+        }
+
+        if (status === 'CANCELLED') {
+          if (group.status === 'COMPLETED' || group.status === 'PROCESSING_ORDER') {
+            await tx.productos.update({
+              where: { id: group.product_id },
+              data: { stock: { increment: 1 } },
+            });
+          }
+
+          const noIntentOrderIds = group.group_orders
+            .filter(
+              (o) =>
+                o.status === 'PENDING' ||
+                ((o.status === 'PAYMENT_HELD' || o.status === 'CONFIRMED') && !o.payment_intent_id),
+            )
+            .map((o) => o.id);
+
+          const ordersToCancel = [...successfulOrderIds, ...noIntentOrderIds];
+          if (ordersToCancel.length > 0) {
+            await tx.group_orders.updateMany({
+              where: { id: { in: ordersToCancel } },
+              data: { status: 'CANCELLED' },
+            });
+          }
+        }
+
+        return await tx.buy_groups.findUnique({ where: { id } });
+      });
+
+      if (status === 'SHIPPED') this.emitGroupEvent(id, 'buyGroup.shipped');
+      if (status === 'READY_FOR_PICKUP') this.emitGroupEvent(id, 'buyGroup.readyForPickup');
+      if (status === 'FINALIZED') this.emitGroupEvent(id, 'buyGroup.retrieved');
+      if (status === 'CANCELLED') {
+        const fullGroup = await this.prisma.buy_groups.findUnique({
+          where: { id },
+          include: {
+            productos: true,
+            group_orders: {
+              include: { profiles: { select: { email: true } } },
+            },
+          },
+        });
+        const emails = (fullGroup?.group_orders || [])
+          .map((o) => o.profiles?.email)
+          .filter((e): e is string => !!e);
+        if (emails.length > 0) {
+          this.eventEmitter.emit('buyGroup.cancelled', {
+            emails,
+            groupName: fullGroup?.productos?.name || 'Compra colectiva',
+          });
+        }
+      }
+
+      return result;
+    });
   }
 
   async consolidateGroups(userId: string, userRole: string, dto: ConsolidateGroupsDto): Promise<any> {

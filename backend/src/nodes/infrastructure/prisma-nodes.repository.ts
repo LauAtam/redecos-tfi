@@ -490,7 +490,22 @@ export class PrismaNodesRepository implements NodesRepository {
         );
       }
 
-      await tx.group_orders.updateMany({
+      const consumedOtp = await tx.profiles.updateMany({
+        where: {
+          id: profileId,
+          withdrawal_otp: client.withdrawal_otp,
+        },
+        data: {
+          withdrawal_otp: null,
+          withdrawal_otp_exp: null,
+        },
+      });
+
+      if (consumedOtp.count !== 1) {
+        throw new UnauthorizedException('El código PIN ya fue utilizado o expiró.');
+      }
+
+      const updatedOrders = await tx.group_orders.updateMany({
         where: {
           id: { in: uniqueOrderIds },
           profile_id: profileId,
@@ -499,14 +514,11 @@ export class PrismaNodesRepository implements NodesRepository {
         data: { status: 'FINALIZED' },
       });
 
-      await tx.profiles.update({
-        where: { id: profileId },
-        data: {
-          withdrawal_otp: null,
-          withdrawal_otp_exp: null,
-        },
-        select: { id: true },
-      });
+      if (updatedOrders.count !== uniqueOrderIds.length) {
+        throw new BadRequestException(
+          'Una o más órdenes ya fueron entregadas o modificadas simultáneamente.',
+        );
+      }
 
       const uniqueGroupIds = [...new Set(validOrders.map((o) => o.group_id))];
       for (const groupId of uniqueGroupIds) {

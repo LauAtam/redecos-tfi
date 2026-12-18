@@ -21,7 +21,7 @@ if ($UseHttps) {
 
     Write-Host "2. Modo HTTPS LAN habilitado ($ip) - Recordá no commitear cambios en environment.ts" -ForegroundColor Yellow
     $envFile = ".\frontend\src\environments\environment.ts"
-    (Get-Content $envFile) -replace "https?://[^'\`"]+", "https://${ip}:3000" | Set-Content $envFile
+    (Get-Content $envFile) -replace "(apiUrl\s*:\s*['`"])https?://[^'`"]+", "`$1https://${ip}:3000" | Set-Content $envFile
 
     $env:ENABLE_LOCAL_HTTPS = "true"
     Start-Process pwsh -ArgumentList "-NoExit -Command `"`$host.ui.RawUI.WindowTitle='Redeco-Backend'; cd backend; `$env:ENABLE_LOCAL_HTTPS='true'; npm run start:dev`""

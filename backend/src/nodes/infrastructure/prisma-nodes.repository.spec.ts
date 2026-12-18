@@ -193,4 +193,46 @@ describe('PrismaNodesRepository', () => {
       repo.confirmDelivery('client-2', generated.otp, ['order-1'], 'nodo-mgr', 'NODO'),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('should atomically reject reused OTP when profiles.updateMany matches 0 rows inside confirmDelivery transaction', async () => {
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        id: 'order-1',
+        quantity: 1,
+        buy_groups: {
+          node_id: 'node-1',
+          productos: { name: 'Yerba' },
+          nodos: { name: 'Nodo Norte' },
+        },
+      },
+    ]);
+    mockPrisma.profiles.update.mockResolvedValue({ id: 'client-3' });
+    const generated = await repo.generateWithdrawalOtp('client-3');
+    const storedHash = mockPrisma.profiles.update.mock.calls[0][0].data.withdrawal_otp;
+
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({
+      id: 'client-3',
+      email: 'c3@test.com',
+      withdrawal_otp: storedHash,
+      withdrawal_otp_exp: new Date(Date.now() + 60000),
+    });
+
+    mockPrisma.$transaction.mockImplementationOnce(async (cb: any) =>
+      cb({
+        group_orders: {
+          findMany: jest.fn().mockResolvedValueOnce([
+            { id: 'order-1', group_id: 'grp-1', buy_groups: { productos: { name: 'Yerba' } } },
+          ]),
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+        },
+        profiles: {
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 0 }), // Concurrent request already consumed OTP
+        },
+      }),
+    );
+
+    await expect(
+      repo.confirmDelivery('client-3', generated.otp, ['order-1'], 'admin-1', 'ADMIN'),
+    ).rejects.toThrow(UnauthorizedException);
+  });
 });
