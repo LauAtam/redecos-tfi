@@ -5,7 +5,6 @@ import { NotFoundException } from '@nestjs/common';
 
 describe('NodesService', () => {
   let service: NodesService;
-  let repository: NodesRepository;
 
   const mockNodesRepository = {
     findAll: jest.fn(),
@@ -13,8 +12,11 @@ describe('NodesService', () => {
     create: jest.fn(),
     update: jest.fn(),
     remove: jest.fn(),
+    getDashboardStats: jest.fn(),
+    getCoordinatorNodeId: jest.fn(),
     generateWithdrawalOtp: jest.fn(),
     getClientPendingOrders: jest.fn(),
+    getReadyOrdersForNode: jest.fn(),
     confirmDelivery: jest.fn(),
   };
 
@@ -30,7 +32,6 @@ describe('NodesService', () => {
     }).compile();
 
     service = module.get<NodesService>(NodesService);
-    repository = module.get<NodesRepository>(NodesRepository);
 
     jest.clearAllMocks();
   });
@@ -86,7 +87,7 @@ describe('NodesService', () => {
 
   describe('generateWithdrawalOtp', () => {
     it('should generate withdrawal otp', async () => {
-      const result = { otp: '1234', expiresAt: 'date', orders: [] };
+      const result = { otp: '123456', expiresAt: 'date', orders: [] };
       mockNodesRepository.generateWithdrawalOtp.mockResolvedValueOnce(result);
 
       expect(await service.generateWithdrawalOtp('client-id')).toBe(result);
@@ -109,8 +110,14 @@ describe('NodesService', () => {
       const result = { success: true };
       mockNodesRepository.confirmDelivery.mockResolvedValueOnce(result);
 
-      expect(await service.confirmDelivery('client-id', '1234', ['order-id'], 'mgr-id')).toBe(result);
-      expect(mockNodesRepository.confirmDelivery).toHaveBeenCalledWith('client-id', '1234', ['order-id'], 'mgr-id');
+      expect(await service.confirmDelivery('client-id', '123456', ['order-id'], 'mgr-id', 'NODO')).toBe(result);
+      expect(mockNodesRepository.confirmDelivery).toHaveBeenCalledWith(
+        'client-id',
+        '123456',
+        ['order-id'],
+        'mgr-id',
+        'NODO',
+      );
     });
   });
 });

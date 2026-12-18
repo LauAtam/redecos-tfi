@@ -31,16 +31,35 @@ export class NodesService {
     return this.nodesRepository.getDashboardStats(id);
   }
 
+  async getCoordinatorNodeId(profileId: string): Promise<string | null> {
+    return this.nodesRepository.getCoordinatorNodeId(profileId);
+  }
+
   async generateWithdrawalOtp(profileId: string) {
     return this.nodesRepository.generateWithdrawalOtp(profileId);
   }
 
-  async getClientPendingOrders(profileId: string, nodeId: string) {
+  async getClientPendingOrders(profileId: string, nodeId?: string) {
     return this.nodesRepository.getClientPendingOrders(profileId, nodeId);
   }
 
-  async confirmDelivery(profileId: string, otp: string, orderIds: string[], nodeManagerProfileId: string) {
-    return this.nodesRepository.confirmDelivery(profileId, otp, orderIds, nodeManagerProfileId);
+  async getReadyOrdersForNode(nodeId?: string) {
+    return this.nodesRepository.getReadyOrdersForNode(nodeId);
+  }
+
+  async confirmDelivery(
+    profileId: string,
+    otp: string,
+    orderIds: string[],
+    nodeManagerProfileId: string,
+    callerRole?: string,
+  ) {
+    return this.nodesRepository.confirmDelivery(
+      profileId,
+      otp,
+      orderIds,
+      nodeManagerProfileId,
+      callerRole,
+    );
   }
 }
-

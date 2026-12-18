@@ -1,44 +1,43 @@
 import {
   CanActivate,
   ExecutionContext,
-  Injectable,
   ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import * as jwt from 'jsonwebtoken';
-import jwksClient from 'jwks-rsa';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { AUTH_TOKEN_VERIFIER } from './auth-token-verifier.interface';
+import type { AuthTokenVerifier } from './auth-token-verifier.interface';
+import { SupabaseJwksVerifier } from './supabase-jwks.verifier';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
-  private jwksClientInstance: jwksClient.JwksClient;
+  private readonly logger = new Logger(RolesGuard.name);
+  private readonly verifier: AuthTokenVerifier;
 
   constructor(
-    private reflector: Reflector,
-    private configService: ConfigService,
+    private readonly reflector: Reflector,
+    private readonly configService: ConfigService,
+    @Optional()
+    @Inject(AUTH_TOKEN_VERIFIER)
+    tokenVerifier?: AuthTokenVerifier,
   ) {
-    const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
-    if (!supabaseUrl) {
-      throw new Error('SUPABASE_URL is missing in environment configuration');
-    }
-
-    this.jwksClientInstance = jwksClient({
-      jwksUri: `${supabaseUrl}/auth/v1/.well-known/jwks.json`,
-      cache: true,
-      rateLimit: true,
-      jwksRequestsPerMinute: 10,
-    });
+    this.verifier = tokenVerifier ?? new SupabaseJwksVerifier(this.configService);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredRoles = this.reflector.get<string[]>(
-      'roles',
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>('roles', [
       context.getHandler(),
-    );
-    if (!requiredRoles) {
-      return true;
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles || requiredRoles.length === 0) {
+      throw new ForbiddenException('Route is missing required role metadata');
     }
 
     const request = context.switchToHttp().getRequest<Request>();
@@ -48,57 +47,24 @@ export class RolesGuard implements CanActivate {
     }
 
     try {
-      const decodedToken = jwt.decode(token, { complete: true }) as any;
-      if (!decodedToken || !decodedToken.header || !decodedToken.header.kid) {
-        throw new UnauthorizedException('Invalid token format');
-      }
+      const verified = await this.verifier.verify(token);
 
-      const kid = decodedToken.header.kid;
-      const alg = decodedToken.header.alg;
-
-      let payload: any;
-
-      if (alg === 'ES256') {
-        const key = await this.jwksClientInstance.getSigningKey(kid);
-        const signingKey = key.getPublicKey();
-        payload = jwt.verify(token, signingKey, { algorithms: ['ES256'] });
-      } else {
-        const secret = this.configService.get<string>('SUPABASE_JWT_SECRET');
-        if (!secret) {
-          throw new Error('SUPABASE_JWT_SECRET is missing');
-        }
-        const decodedSecret = Buffer.from(secret, 'base64');
-        payload = jwt.verify(token, decodedSecret, { algorithms: ['HS256'] });
-      }
-
-      // Validación manual de expiración del token (Defensa en Profundidad)
-      const currentTime = Math.floor(Date.now() / 1000);
-      if (payload.exp && payload.exp <= currentTime) {
-        console.warn(
-          `[RolesGuard] Intento de acceso con token vencido. Exp: ${payload.exp}, Actual: ${currentTime}`,
-        );
-        throw new UnauthorizedException('Token has expired');
-      }
-
-      const userRole = payload.app_metadata?.role;
-
-      if (!userRole || !requiredRoles.includes(userRole)) {
+      if (!verified.sub || !verified.role || !requiredRoles.includes(verified.role)) {
         throw new ForbiddenException('Invalid role permissions');
       }
 
-      // Attach user info to the request for controller access
-      request['user'] = {
-        id: payload.sub,
-        email: payload.email,
-        role: userRole,
+      (request as any).user = {
+        id: verified.sub,
+        email: verified.email,
+        role: verified.role,
       };
 
       return true;
-    } catch (err) {
-      console.error('JWT Verification Error Details:', err);
-      if (err instanceof ForbiddenException) {
+    } catch (err: any) {
+      if (err instanceof ForbiddenException || err instanceof UnauthorizedException) {
         throw err;
       }
+      this.logger.warn(`JWT verification rejected: ${err?.message || 'unknown error'}`);
       throw new UnauthorizedException('Invalid or expired token');
     }
   }

@@ -17,5 +17,6 @@ import { MercadoPagoService } from './infrastructure/mercado-pago.service';
       useClass: PrismaBuyGroupsRepository,
     },
   ],
+  exports: [MercadoPagoService],
 })
 export class BuyGroupsModule {}

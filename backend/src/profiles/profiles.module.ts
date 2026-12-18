@@ -3,13 +3,13 @@ import { ProfilesController } from './profiles.controller';
 import { ProfilesService } from './profiles.service';
 import { ProfilesRepository } from './interfaces/profiles-repository.interface';
 import { PrismaProfilesRepository } from './infrastructure/prisma-profiles.repository';
-import { MercadoPagoService } from '../buy-groups/infrastructure/mercado-pago.service';
+import { BuyGroupsModule } from '../buy-groups/buy-groups.module';
 
 @Module({
+  imports: [BuyGroupsModule],
   controllers: [ProfilesController],
   providers: [
     ProfilesService,
-    MercadoPagoService,
     {
       provide: ProfilesRepository,
       useClass: PrismaProfilesRepository,

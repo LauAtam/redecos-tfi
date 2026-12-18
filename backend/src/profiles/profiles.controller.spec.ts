@@ -11,6 +11,8 @@ describe('ProfilesController', () => {
 
   const mockProfilesService = {
     updateProfile: jest.fn(),
+    getProfile: jest.fn(),
+    getProfileForCaller: jest.fn(),
   };
 
   const mockConfigService = {
@@ -35,6 +37,7 @@ describe('ProfilesController', () => {
 
     controller = module.get<ProfilesController>(ProfilesController);
     service = module.get<ProfilesService>(ProfilesService);
+    jest.clearAllMocks();
   });
 
   it('should be defined', () => {
@@ -42,7 +45,7 @@ describe('ProfilesController', () => {
   });
 
   describe('updateProfile', () => {
-    it('should call service with req.user.id and body', async () => {
+    it('should call service with req.user.id, body, and req.user.role', async () => {
       const userId = 'user-uuid-123';
       const req = {
         user: { id: userId, email: 'juan@example.com', role: 'CLIENTE' },
@@ -58,7 +61,23 @@ describe('ProfilesController', () => {
 
       const result = await controller.updateProfile(req as any, dto);
       expect(result).toBe(expectedResponse);
-      expect(service.updateProfile).toHaveBeenCalledWith(userId, dto);
+      expect(service.updateProfile).toHaveBeenCalledWith(userId, dto, 'CLIENTE');
+    });
+  });
+
+  describe('getProfileById', () => {
+    it('should delegate to getProfileForCaller with caller context', async () => {
+      const req = { user: { id: 'coord-1', role: 'NODO' } };
+      const expected = { id: 'client-1', email: 'c@example.com' };
+      mockProfilesService.getProfileForCaller.mockResolvedValueOnce(expected);
+
+      const result = await controller.getProfileById(req, 'client-1');
+      expect(result).toBe(expected);
+      expect(mockProfilesService.getProfileForCaller).toHaveBeenCalledWith(
+        'client-1',
+        'coord-1',
+        'NODO',
+      );
     });
   });
 });

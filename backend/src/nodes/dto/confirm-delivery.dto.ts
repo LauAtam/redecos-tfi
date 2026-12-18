@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsArray, ArrayNotEmpty } from 'class-validator';
+import { IsNotEmpty, IsString, IsArray, ArrayNotEmpty, Matches } from 'class-validator';
 
 export class ConfirmDeliveryDto {
   @IsString()
@@ -7,6 +7,7 @@ export class ConfirmDeliveryDto {
 
   @IsString()
   @IsNotEmpty()
+  @Matches(/^\d{6}$/, { message: 'El código PIN debe tener exactamente 6 dígitos numéricos.' })
   otp: string;
 
   @IsArray()
