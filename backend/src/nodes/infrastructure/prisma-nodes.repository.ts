@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as crypto from 'crypto';
@@ -24,11 +25,11 @@ export class PrismaNodesRepository implements NodesRepository {
   ) {}
 
   private getOtpSecret(): string {
-    return (
-      process.env.OTP_HASH_SECRET ||
-      process.env.SUPABASE_JWT_SECRET ||
-      'redeco-local-otp-dev-secret'
-    );
+    const secret = process.env.OTP_HASH_SECRET || process.env.SUPABASE_JWT_SECRET;
+    if (!secret && process.env.NODE_ENV === 'production') {
+      throw new InternalServerErrorException('OTP_HASH_SECRET no está configurado en producción.');
+    }
+    return secret || 'redeco-local-otp-dev-secret';
   }
 
   private hashOtp(profileId: string, otp: string): string {
@@ -274,14 +275,23 @@ export class PrismaNodesRepository implements NodesRepository {
     const otpHash = this.hashOtp(profileId, otp);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    await this.prisma.profiles.update({
-      where: { id: profileId },
-      data: {
-        withdrawal_otp: otpHash,
-        withdrawal_otp_exp: expiresAt,
-      },
-      select: { id: true },
-    });
+    try {
+      await this.prisma.profiles.update({
+        where: { id: profileId },
+        data: {
+          withdrawal_otp: otpHash,
+          withdrawal_otp_exp: expiresAt,
+        },
+        select: { id: true },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2000') {
+        throw new InternalServerErrorException(
+          'La columna profiles.withdrawal_otp requiere migración a VARCHAR(64) (ver supabase/migrations/20261218000000_security_rls_indexes_hardening.sql).',
+        );
+      }
+      throw error;
+    }
 
     this.failedOtpAttempts.delete(profileId);
 

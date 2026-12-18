@@ -25,6 +25,9 @@ describe('BuyGroups Admin (E2E)', () => {
   let adminUser: any;
   let nodoAUser: any;
   let nodoBUser: any;
+  let originalAdminState: { role: string; default_node_id: string | null } | null = null;
+  let originalNodoAState: { role: string; default_node_id: string | null } | null = null;
+  let originalNodoBState: { role: string; default_node_id: string | null } | null = null;
 
   let groupNodeA: any;
   let groupNodeB: any;
@@ -33,6 +36,8 @@ describe('BuyGroups Admin (E2E)', () => {
     createPreauthorizedPayment: jest.fn(),
     capturePayment: jest.fn(),
     cancelPayment: jest.fn().mockResolvedValue(true),
+    refundPayment: jest.fn().mockResolvedValue(true),
+    getPaymentStatus: jest.fn().mockResolvedValue(null),
   };
 
   function generateToken(userId: string, email: string, role: string): string {
@@ -56,6 +61,13 @@ describe('BuyGroups Admin (E2E)', () => {
   }
 
   beforeAll(async () => {
+    const dbUrl = process.env.DATABASE_URL || '';
+    if (dbUrl.includes('supabase.co') && process.env.ALLOW_E2E_ON_REMOTE_DB !== 'true') {
+      throw new Error(
+        'Abortando E2E: DATABASE_URL apunta a supabase.co. Ejecutá contra PostgreSQL local o configurá ALLOW_E2E_ON_REMOTE_DB=true.',
+      );
+    }
+
     // Darle tiempo a las conexiones previas de Jest para cerrarse y evitar la saturación del pool
     await new Promise((resolve) => setTimeout(resolve, 5000));
 
@@ -111,6 +123,10 @@ describe('BuyGroups Admin (E2E)', () => {
     }
 
     // Guardar estados originales para restauración
+    originalAdminState = { role: adminUser.role, default_node_id: adminUser.default_node_id };
+    originalNodoAState = { role: nodoAUser.role, default_node_id: nodoAUser.default_node_id };
+    originalNodoBState = { role: nodoBUser.role, default_node_id: nodoBUser.default_node_id };
+
     await prisma.profiles.update({
       where: { id: adminUser.id },
       data: { role: 'ADMIN' },
@@ -157,6 +173,16 @@ describe('BuyGroups Admin (E2E)', () => {
     await prisma.buy_groups.deleteMany({
       where: { id: { in: [groupNodeA.id, groupNodeB.id] } },
     });
+
+    if (originalAdminState) {
+      await prisma.profiles.update({ where: { id: adminUser.id }, data: originalAdminState });
+    }
+    if (originalNodoAState) {
+      await prisma.profiles.update({ where: { id: nodoAUser.id }, data: originalNodoAState });
+    }
+    if (originalNodoBState) {
+      await prisma.profiles.update({ where: { id: nodoBUser.id }, data: originalNodoBState });
+    }
 
     await app.close();
   });
@@ -214,11 +240,19 @@ describe('BuyGroups Admin (E2E)', () => {
         .expect(403);
     });
 
-    it('debería permitir al ADMIN cancelar cualquier grupo y disparar cancelPayment', async () => {
-      // Crear orden de prueba en PAYMENT_HELD para verificar el flujo de liberación de fondos
+    it('debería permitir al ADMIN cancelar cualquier grupo OPEN/PROCESSING_ORDER y disparar cancelPayment', async () => {
+      const cancelableGroup = await prisma.buy_groups.create({
+        data: {
+          product_id: product.id,
+          node_id: nodeA.id,
+          status: 'OPEN',
+          target_size: 2,
+        },
+      });
+
       const testOrder = await prisma.group_orders.create({
         data: {
-          group_id: groupNodeA.id,
+          group_id: cancelableGroup.id,
           profile_id: adminUser.id,
           quantity: 1,
           unit_price: 10.0,
@@ -227,22 +261,30 @@ describe('BuyGroups Admin (E2E)', () => {
         },
       });
 
-      const res = await request(app.getHttpServer())
-        .patch(`/buy-groups/${groupNodeA.id}/status`)
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ status: 'CANCELLED' })
-        .expect(200);
+      try {
+        const res = await request(app.getHttpServer())
+          .patch(`/buy-groups/${cancelableGroup.id}/status`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ status: 'CANCELLED' })
+          .expect(200);
 
-      expect(res.body.status).toBe('CANCELLED');
+        expect(res.body.status).toBe('CANCELLED');
 
-      // Validar que se llamó a Mercado Pago para cancelar la pre-autorización
-      expect(mockMercadoPagoService.cancelPayment).toHaveBeenCalledWith('test_held_payment_123');
+        // Validar que se llamó a Mercado Pago para cancelar la pre-autorización con idempotencia
+        expect(mockMercadoPagoService.cancelPayment).toHaveBeenCalledWith(
+          'test_held_payment_123',
+          expect.any(String),
+        );
 
-      // Validar que la orden en DB cambió a CANCELLED
-      const orderInDb = await prisma.group_orders.findUnique({
-        where: { id: testOrder.id },
-      });
-      expect(orderInDb?.status).toBe('CANCELLED');
+        // Validar que la orden en DB cambió a CANCELLED
+        const orderInDb = await prisma.group_orders.findUnique({
+          where: { id: testOrder.id },
+        });
+        expect(orderInDb?.status).toBe('CANCELLED');
+      } finally {
+        await prisma.group_orders.deleteMany({ where: { group_id: cancelableGroup.id } });
+        await prisma.buy_groups.delete({ where: { id: cancelableGroup.id } });
+      }
     });
   });
 
