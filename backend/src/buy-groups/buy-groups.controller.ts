@@ -7,10 +7,17 @@ import {
   Query,
   Param,
   Req,
+  Headers,
+  HttpCode,
+  Inject,
+  Optional,
   UseGuards,
   BadRequestException,
   ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
 import { BuyGroupsService } from './buy-groups.service';
 import { BuyGroupsCronService } from './buy-groups-cron.service';
 import { JoinGroupDto } from './dto/join-group.dto';
@@ -18,7 +25,9 @@ import { UpdateGroupStatusDto } from './dto/update-group-status.dto';
 import { ConsolidateGroupsDto } from './dto/consolidate-groups.dto';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
-import { PrismaService } from '../prisma/prisma.service';
+import { AUTH_TOKEN_VERIFIER } from '../auth/auth-token-verifier.interface';
+import type { AuthTokenVerifier } from '../auth/auth-token-verifier.interface';
+import { SupabaseJwksVerifier } from '../auth/supabase-jwks.verifier';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -33,8 +42,11 @@ export class BuyGroupsController {
   constructor(
     private readonly buyGroupsService: BuyGroupsService,
     private readonly cronService: BuyGroupsCronService,
-    private readonly prisma: PrismaService,
-  ) { }
+    @Optional() private readonly configService?: ConfigService,
+    @Optional()
+    @Inject(AUTH_TOKEN_VERIFIER)
+    private readonly tokenVerifier?: AuthTokenVerifier,
+  ) {}
 
   @Get('active')
   @ApiBearerAuth()
@@ -115,16 +127,12 @@ export class BuyGroupsController {
       productId,
     };
 
-    // Aislamiento de seguridad: si es rol NODO, forzar el filtro a su propio default_node_id
     if (req.user.role === 'NODO') {
-      const profile = await this.prisma.profiles.findUnique({
-        where: { id: req.user.id },
-        select: { default_node_id: true },
-      });
-      if (!profile || !profile.default_node_id) {
+      const assignedNodeId = await this.buyGroupsService.getCoordinatorNodeId(req.user.id);
+      if (!assignedNodeId) {
         throw new ForbiddenException('El Coordinador de Nodo no posee un nodo asignado en su perfil.');
       }
-      filters.nodeId = profile.default_node_id;
+      filters.nodeId = assignedNodeId;
     }
 
     return this.buyGroupsService.findFiltered(filters);
@@ -144,29 +152,21 @@ export class BuyGroupsController {
     @Param('id') id: string,
     @Body() updateDto: UpdateGroupStatusDto,
   ) {
-    // Aislamiento de seguridad: si es rol NODO, validar pertenencia del bulto y transiciones permitidas
     if (req.user.role === 'NODO') {
-      const profile = await this.prisma.profiles.findUnique({
-        where: { id: req.user.id },
-        select: { default_node_id: true },
-      });
-      if (!profile || !profile.default_node_id) {
+      const assignedNodeId = await this.buyGroupsService.getCoordinatorNodeId(req.user.id);
+      if (!assignedNodeId) {
         throw new ForbiddenException('El Coordinador de Nodo no posee un nodo asignado en su perfil.');
       }
 
-      const group = await this.prisma.buy_groups.findUnique({
-        where: { id },
-        select: { node_id: true },
-      });
-      if (!group) {
+      const groupNodeId = await this.buyGroupsService.getGroupNodeId(id);
+      if (!groupNodeId) {
         throw new BadRequestException('El grupo de compra especificado no existe.');
       }
 
-      if (group.node_id !== profile.default_node_id) {
+      if (groupNodeId !== assignedNodeId) {
         throw new ForbiddenException('No tiene permisos para modificar grupos de otros nodos.');
       }
 
-      // Restricción de máquina de estados para NODO (marcar como recibido en nodo, o entregado al cliente)
       const allowedNodoStatuses = ['READY_FOR_PICKUP', 'FINALIZED'];
       if (!allowedNodoStatuses.includes(updateDto.status)) {
         throw new ForbiddenException(
@@ -175,7 +175,7 @@ export class BuyGroupsController {
       }
     }
 
-    return this.buyGroupsService.updateStatus(id, updateDto.status);
+    return this.buyGroupsService.updateStatus(id, updateDto.status, req.user.role, req.user.id);
   }
 
   @Post('consolidate')
@@ -194,10 +194,53 @@ export class BuyGroupsController {
     return this.buyGroupsService.consolidateGroups(req.user.id, req.user.role, dto);
   }
 
-  @Post('test-cron')
-  @ApiOperation({ summary: 'Ejecutar manualmente el Cron Job de expiración (Dev/Testing)' })
-  async triggerCron() {
-    await this.cronService.handleExpiration();
-    return { success: true, message: 'Cron Job de expiración ejecutado con éxito.' };
+  @Post('internal/expire')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Ejecutar manualmente el proceso de expiración de grupos (Solo X-Cron-Secret o ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Proceso de expiración ejecutado con éxito.' })
+  @ApiResponse({ status: 401, description: 'Credenciales ausentes o inválidas.' })
+  @ApiResponse({ status: 403, description: 'Rol insuficiente.' })
+  async triggerExpiration(
+    @Headers('x-cron-secret') cronSecret?: string,
+    @Headers('authorization') authHeader?: string,
+  ) {
+    const expectedSecret = this.configService?.get<string>('CRON_SECRET')?.trim();
+
+    if (expectedSecret && cronSecret) {
+      const expectedDigest = crypto.createHash('sha256').update(expectedSecret, 'utf8').digest();
+      const providedDigest = crypto.createHash('sha256').update(cronSecret, 'utf8').digest();
+      if (crypto.timingSafeEqual(expectedDigest, providedDigest)) {
+        await this.cronService.handleExpiration();
+        return { success: true, message: 'Cron Job de expiración ejecutado con éxito.' };
+      }
+      throw new UnauthorizedException('Secreto de cron inválido.');
+    }
+
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.slice('Bearer '.length).trim();
+      const verifier =
+        this.tokenVerifier ??
+        (this.configService ? new SupabaseJwksVerifier(this.configService) : undefined);
+
+      if (!verifier || !token) {
+        throw new UnauthorizedException('No se pudo verificar el token.');
+      }
+
+      let verified;
+      try {
+        verified = await verifier.verify(token);
+      } catch {
+        throw new UnauthorizedException('Token inválido o expirado.');
+      }
+
+      if (verified.role !== 'ADMIN') {
+        throw new ForbiddenException('Se requiere rol ADMIN o X-Cron-Secret válido.');
+      }
+
+      await this.cronService.handleExpiration();
+      return { success: true, message: 'Cron Job de expiración ejecutado con éxito.' };
+    }
+
+    throw new UnauthorizedException('Se requiere X-Cron-Secret válido o token Bearer de ADMIN.');
   }
 }

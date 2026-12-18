@@ -1,6 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+
+const MP_TIMEOUT_MS = 15000;
 
 @Injectable()
 export class MercadoPagoService {
@@ -10,14 +16,33 @@ export class MercadoPagoService {
   private readonly bypassPayments: boolean;
 
   constructor(private readonly config: ConfigService) {
-    this.accessToken = this.config.get<string>('MERCADO_PAGO_ACCESS_TOKEN') || '';
+    this.accessToken = (this.config.get<string>('MERCADO_PAGO_ACCESS_TOKEN') || '').trim();
     this.isProduction = this.config.get<string>('NODE_ENV') === 'production';
     this.bypassPayments = this.config.get<string>('BYPASS_PAYMENTS') === 'true';
-    // Log de arranque: mostrar prefijo de credencial para diagnóstico (nunca el token completo)
-    const tokenPrefix = this.accessToken ? this.accessToken.substring(0, 20) + '...' : '(vacío)';
-    this.logger.log(`🔑 Access Token cargado: ${tokenPrefix} | Producción: ${this.isProduction} | Bypass MP: ${this.bypassPayments}`);
+
+    this.logger.log(
+      `MercadoPagoService inicializado | Producción: ${this.isProduction} | Credencial configurada: ${Boolean(this.accessToken && !this.accessToken.startsWith('MOCK_'))} | Bypass: ${this.bypassPayments}`,
+    );
   }
 
+  private assertNotFailingOpenInProduction(): boolean {
+    const wantsMock =
+      this.bypassPayments ||
+      !this.accessToken ||
+      this.accessToken.startsWith('MOCK_');
+
+    if (this.isProduction && wantsMock) {
+      throw new InternalServerErrorException(
+        'Configuración de Mercado Pago inválida: no se permite bypass ni credenciales vacías/MOCK en producción.',
+      );
+    }
+
+    return wantsMock;
+  }
+
+  private async parseJsonSafe(response: Response): Promise<any> {
+    return response.json().catch(() => ({}));
+  }
 
   async createPreauthorizedPayment(
     amount: number,
@@ -25,17 +50,16 @@ export class MercadoPagoService {
     email: string,
     paymentMethodId: string,
     customerId?: string,
+    idempotencyKey?: string,
   ): Promise<{ id: string; status: string }> {
-    // Si el bypass está activo o no hay credencial configurada, usar simulación
-    if (this.bypassPayments || !this.accessToken || this.accessToken.startsWith('MOCK_') || this.accessToken === '') {
-      this.logger.warn('Simulando pre-autorización de Mercado Pago (Bypass activo o sin credencial).');
+    if (this.assertNotFailingOpenInProduction()) {
+      this.logger.warn('Simulando pre-autorización de Mercado Pago (entorno no productivo).');
       return { id: `mp_hold_mock_${crypto.randomUUID()}`, status: 'authorized' };
     }
 
     try {
-      const idempotencyKey = crypto.randomUUID();
-
-      const payer: any = { email };
+      const effectiveIdempotencyKey = idempotencyKey || crypto.randomUUID();
+      const payer: Record<string, any> = { email };
       if (customerId) {
         payer.id = customerId;
       }
@@ -50,32 +74,25 @@ export class MercadoPagoService {
         capture: false,
       };
 
-      this.logger.log(`📤 Enviando pre-autorización a MP:`);
-      this.logger.log(`   → Monto: $${amount}`);
-      this.logger.log(`   → Token: ${token}`);
-      this.logger.log(`   → PaymentMethodId: ${paymentMethodId}`);
-      this.logger.log(`   → Email: ${email}`);
-      if (customerId) {
-        this.logger.log(`   → CustomerId: ${customerId}`);
-      }
-      this.logger.log(`   → Capture: false (pre-auth)`);
-      this.logger.log(`   → IdempotencyKey: ${idempotencyKey}`);
-      this.logger.log(`   → Access Token prefix: ${this.accessToken.substring(0, 20)}...`);
+      this.logger.log(
+        `Enviando pre-autorización a MP | Monto: $${amount} | Método: ${paymentMethodId} | IdempotencyKey: ${effectiveIdempotencyKey}`,
+      );
 
       const response = await fetch('https://api.mercadopago.com/v1/payments', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey,
+          'X-Idempotency-Key': effectiveIdempotencyKey,
         },
         body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const data = await response.json() as any;
+      const data = await this.parseJsonSafe(response);
 
       if (!response.ok) {
-        this.logger.error(`Error en Mercado Pago al pre-autorizar: ${JSON.stringify(data)}`);
+        this.logger.error(`Error en Mercado Pago al pre-autorizar (HTTP ${response.status}).`);
         const error = new Error(data.message || 'Error al comunicarse con Mercado Pago.');
         (error as any).raw = data;
         throw error;
@@ -89,8 +106,9 @@ export class MercadoPagoService {
     }
   }
 
-  async capturePayment(paymentId: string): Promise<boolean> {
-    if (this.bypassPayments || paymentId.includes('mock') || !this.accessToken || this.accessToken === '') {
+  async capturePayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
       this.logger.log(`Capturando pago simulado: ${paymentId}`);
       return true;
     }
@@ -101,29 +119,30 @@ export class MercadoPagoService {
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey || `capture-${paymentId}`,
         },
-        body: JSON.stringify({
-          capture: true,
-        }),
+        body: JSON.stringify({ capture: true }),
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const data = await response.json() as any;
+      const data = await this.parseJsonSafe(response);
 
       if (!response.ok) {
-        this.logger.error(`Error al capturar pago ${paymentId}: ${JSON.stringify(data)}`);
+        this.logger.error(`Error al capturar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
         return false;
       }
 
       this.logger.log(`Pago ${paymentId} capturado con éxito.`);
       return true;
     } catch (error: any) {
-      this.logger.error(`Excepción en capturePayment: ${error.message}`);
+      this.logger.error(`Excepción en capturePayment (${paymentId}): ${error.message}`);
       return false;
     }
   }
 
-  async cancelPayment(paymentId: string): Promise<boolean> {
-    if (this.bypassPayments || paymentId.includes('mock') || !this.accessToken || this.accessToken === '') {
+  async cancelPayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
       this.logger.log(`Cancelando pago simulado: ${paymentId}`);
       return true;
     }
@@ -134,29 +153,30 @@ export class MercadoPagoService {
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey || `cancel-${paymentId}`,
         },
-        body: JSON.stringify({
-          status: 'cancelled',
-        }),
+        body: JSON.stringify({ status: 'cancelled' }),
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const data = await response.json() as any;
+      const data = await this.parseJsonSafe(response);
 
       if (!response.ok) {
-        this.logger.error(`Error al cancelar/liberar pago ${paymentId}: ${JSON.stringify(data)}`);
+        this.logger.error(`Error al cancelar/liberar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
         return false;
       }
 
       this.logger.log(`Pago ${paymentId} cancelado con éxito.`);
       return true;
     } catch (error: any) {
-      this.logger.error(`Excepción en cancelPayment: ${error.message}`);
+      this.logger.error(`Excepción en cancelPayment (${paymentId}): ${error.message}`);
       return false;
     }
   }
 
-  async refundPayment(paymentId: string): Promise<boolean> {
-    if (this.bypassPayments || paymentId.includes('mock') || !this.accessToken || this.accessToken === '') {
+  async refundPayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
       this.logger.log(`Reembolsando pago simulado: ${paymentId}`);
       return true;
     }
@@ -167,50 +187,79 @@ export class MercadoPagoService {
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
           'Content-Type': 'application/json',
+          'X-Idempotency-Key': idempotencyKey || `refund-${paymentId}`,
         },
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const data = await response.json() as any;
+      const data = await this.parseJsonSafe(response);
 
       if (!response.ok) {
-        this.logger.error(`Error al reembolsar pago ${paymentId}: ${JSON.stringify(data)}`);
+        this.logger.error(`Error al reembolsar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
         return false;
       }
 
       this.logger.log(`Pago ${paymentId} reembolsado con éxito.`);
       return true;
     } catch (error: any) {
-      this.logger.error(`Excepción en refundPayment: ${error.message}`);
+      this.logger.error(`Excepción en refundPayment (${paymentId}): ${error.message}`);
       return false;
     }
   }
 
+  async getPaymentStatus(paymentId: string): Promise<string | null> {
+    if (this.assertNotFailingOpenInProduction() || (!this.isProduction && paymentId.includes('mock'))) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${this.accessToken}`,
+        },
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await this.parseJsonSafe(response);
+      return typeof data?.status === 'string' ? data.status : null;
+    } catch {
+      return null;
+    }
+  }
+
   async getOrCreateCustomer(email: string): Promise<string> {
-    if (this.bypassPayments || !this.accessToken || this.accessToken.startsWith('MOCK_') || this.accessToken === '') {
-      this.logger.warn('Simulando creación de cliente en Mercado Pago (Bypass activo o sin credencial).');
+    if (this.assertNotFailingOpenInProduction()) {
+      this.logger.warn('Simulando creación de cliente en Mercado Pago (entorno no productivo).');
       return `mp_cust_mock_${crypto.randomUUID().substring(0, 8)}`;
     }
 
     try {
-      // 1. Buscar si el cliente ya existe
-      const searchResponse = await fetch(`https://api.mercadopago.com/v1/customers/search?email=${encodeURIComponent(email)}`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
+      const searchResponse = await fetch(
+        `https://api.mercadopago.com/v1/customers/search?email=${encodeURIComponent(email)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
         },
-      });
+      );
 
       if (searchResponse.ok) {
-        const searchData = await searchResponse.json() as any;
+        const searchData = await this.parseJsonSafe(searchResponse);
         if (searchData.results && searchData.results.length > 0) {
           this.logger.log(`Cliente encontrado en Mercado Pago: ${searchData.results[0].id}`);
           return searchData.results[0].id;
         }
       }
 
-      // 2. Si no existe, crearlo
-      this.logger.log(`Creando nuevo cliente en Mercado Pago para ${email}`);
+      this.logger.log('Creando nuevo cliente en Mercado Pago.');
       const createResponse = await fetch('https://api.mercadopago.com/v1/customers', {
         method: 'POST',
         headers: {
@@ -218,12 +267,13 @@ export class MercadoPagoService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ email }),
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const createData = await createResponse.json() as any;
+      const createData = await this.parseJsonSafe(createResponse);
 
       if (!createResponse.ok) {
-        this.logger.error(`Error al crear cliente en Mercado Pago: ${JSON.stringify(createData)}`);
+        this.logger.error(`Error al crear cliente en Mercado Pago (HTTP ${createResponse.status}).`);
         throw new Error(createData.message || 'Error al crear cliente en Mercado Pago');
       }
 
@@ -239,8 +289,9 @@ export class MercadoPagoService {
     customerId: string,
     token: string,
   ): Promise<{ id: string; last_four: string; brand: string; expiration_mo: number; expiration_yr: number }> {
-    if (this.bypassPayments || customerId.includes('mock') || !this.accessToken || this.accessToken === '') {
-      this.logger.warn('Simulando guardado de tarjeta en Mercado Pago (Bypass activo o sin credencial).');
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (isMock || (!this.isProduction && customerId.includes('mock'))) {
+      this.logger.warn('Simulando guardado de tarjeta en Mercado Pago (entorno no productivo).');
       return {
         id: `mp_card_mock_${crypto.randomUUID().substring(0, 8)}`,
         last_four: '1234',
@@ -258,12 +309,13 @@ export class MercadoPagoService {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ token }),
+        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
 
-      const data = await response.json() as any;
+      const data = await this.parseJsonSafe(response);
 
       if (!response.ok) {
-        this.logger.error(`Error al guardar tarjeta en Mercado Pago: ${JSON.stringify(data)}`);
+        this.logger.error(`Error al guardar tarjeta en Mercado Pago (HTTP ${response.status}).`);
         const error = new Error(data.message || 'Error al guardar tarjeta en Mercado Pago');
         (error as any).raw = data;
         throw error;
@@ -284,23 +336,31 @@ export class MercadoPagoService {
   }
 
   async deleteCard(customerId: string, cardId: string): Promise<boolean> {
-    if (this.bypassPayments || customerId.includes('mock') || cardId.includes('mock') || !this.accessToken || this.accessToken === '') {
-      this.logger.warn(`Simulando eliminación de tarjeta ${cardId} en Mercado Pago (Bypass activo o sin credencial).`);
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (
+      isMock ||
+      (!this.isProduction && (customerId.includes('mock') || cardId.includes('mock')))
+    ) {
+      this.logger.warn(`Simulando eliminación de tarjeta ${cardId} en Mercado Pago.`);
       return true;
     }
 
     try {
-      const response = await fetch(`https://api.mercadopago.com/v1/customers/${customerId}/cards/${cardId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
+      const response = await fetch(
+        `https://api.mercadopago.com/v1/customers/${customerId}/cards/${cardId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
         },
-      });
+      );
 
       if (!response.ok) {
-        const data = await response.json() as any;
-        this.logger.error(`Error al borrar tarjeta en Mercado Pago: ${JSON.stringify(data)}`);
+        const data = await this.parseJsonSafe(response);
+        this.logger.error(`Error al borrar tarjeta en Mercado Pago (HTTP ${response.status}): ${data.message || 'unknown'}`);
         return false;
       }
 

@@ -27,10 +27,18 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+const ALLOWED_CSV_MIMES = new Set([
+  'text/csv',
+  'application/csv',
+  'application/vnd.ms-excel',
+  'text/plain',
+]);
+
 @ApiTags('products')
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) { }
+  constructor(private readonly productsService: ProductsService) {}
 
   @Get()
   @ApiOperation({ summary: 'Get all products' })
@@ -43,15 +51,31 @@ export class ProductsController {
     @Query('onlyWithStock') onlyWithStock?: string,
   ) {
     const filterStock = onlyWithStock !== 'false';
-    const pageNum = page ? parseInt(page, 10) : undefined;
-    const limitNum = limit ? parseInt(limit, 10) : undefined;
+    const parsedPage = page !== undefined ? parseInt(page, 10) : undefined;
+    const parsedLimit = limit !== undefined ? parseInt(limit, 10) : undefined;
+
+    const pageNum =
+      parsedPage !== undefined
+        ? Number.isFinite(parsedPage) && parsedPage >= 1
+          ? parsedPage
+          : 1
+        : undefined;
+
+    let limitNum: number | undefined;
+    if (parsedLimit !== undefined) {
+      limitNum = Number.isFinite(parsedLimit)
+        ? Math.min(100, Math.max(1, parsedLimit))
+        : 20;
+    } else if (pageNum !== undefined) {
+      limitNum = 20;
+    }
 
     return this.productsService.findAll({
       search,
       categoryId,
       page: pageNum,
       limit: limitNum,
-      onlyWithStock: filterStock
+      onlyWithStock: filterStock,
     });
   }
 
@@ -105,7 +129,22 @@ export class ProductsController {
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_CSV_BYTES },
+      fileFilter: (_req, file, cb) => {
+        const mime = (file.mimetype || '').toLowerCase();
+        const isCsvExtension = file.originalname?.toLowerCase().endsWith('.csv');
+        if (!ALLOWED_CSV_MIMES.has(mime) && !isCsvExtension) {
+          return cb(
+            new BadRequestException('Formato de archivo inválido. Subí un archivo .csv (máximo 5 MB).'),
+            false,
+          );
+        }
+        cb(null, true);
+      },
+    }),
+  )
   @ApiOperation({ summary: 'Import products from a CSV file (Admin only)' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -120,7 +159,7 @@ export class ProductsController {
     },
   })
   async importProducts(@UploadedFile() file: any) {
-    if (!file) {
+    if (!file || !file.buffer) {
       throw new BadRequestException('No file uploaded');
     }
     return this.productsService.importFromCsv(file.buffer);

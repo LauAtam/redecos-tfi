@@ -6,7 +6,6 @@ import { MercadoPagoService } from './infrastructure/mercado-pago.service';
 
 describe('BuyGroupsCronService', () => {
   let service: BuyGroupsCronService;
-  let prisma: PrismaService;
 
   const mockPrismaService = {
     buy_groups: {
@@ -14,15 +13,15 @@ describe('BuyGroupsCronService', () => {
       updateMany: jest.fn(),
     },
     group_orders: {
-      findMany: jest.fn(),
       updateMany: jest.fn(),
+      deleteMany: jest.fn(),
     },
     $transaction: jest.fn(),
   };
 
   const mockMercadoPagoService = {
-    cancelPayment: jest.fn().mockResolvedValue(true),
-    refundPayment: jest.fn().mockResolvedValue(true),
+    cancelPayment: jest.fn(),
+    refundPayment: jest.fn(),
   };
 
   const mockEventEmitter = {
@@ -33,25 +32,16 @@ describe('BuyGroupsCronService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BuyGroupsCronService,
-        {
-          provide: PrismaService,
-          useValue: mockPrismaService,
-        },
-        {
-          provide: MercadoPagoService,
-          useValue: mockMercadoPagoService,
-        },
-        {
-          provide: EventEmitter2,
-          useValue: mockEventEmitter,
-        },
+        { provide: PrismaService, useValue: mockPrismaService },
+        { provide: MercadoPagoService, useValue: mockMercadoPagoService },
+        { provide: EventEmitter2, useValue: mockEventEmitter },
       ],
     }).compile();
 
     service = module.get<BuyGroupsCronService>(BuyGroupsCronService);
-    prisma = module.get<PrismaService>(PrismaService);
-
     jest.clearAllMocks();
+    mockMercadoPagoService.cancelPayment.mockResolvedValue(true);
+    mockMercadoPagoService.refundPayment.mockResolvedValue(true);
   });
 
   it('should be defined', () => {
@@ -61,88 +51,116 @@ describe('BuyGroupsCronService', () => {
   describe('handleExpiration', () => {
     it('should do nothing if no expired groups found', async () => {
       mockPrismaService.buy_groups.findMany.mockResolvedValueOnce([]);
-
       const loggerSpy = jest.spyOn(service['logger'], 'log');
 
       await service.handleExpiration();
 
-      expect(mockPrismaService.buy_groups.findMany).toHaveBeenCalled();
       expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
       expect(loggerSpy).toHaveBeenCalledWith('No se encontraron grupos vencidos para cancelar.');
     });
 
-    it('should cancel expired groups and their HELD orders inside a transaction', async () => {
-      const mockExpiredGroups = [{ id: 'group-1' }, { id: 'group-2' }];
-      mockPrismaService.buy_groups.findMany
-        .mockResolvedValueOnce(mockExpiredGroups)
-        .mockResolvedValueOnce([]);
+    it('should cancel expired groups, release HELD orders, refund CONFIRMED orders, cancel PENDING orders, and emit event', async () => {
+      mockPrismaService.buy_groups.findMany.mockResolvedValueOnce([
+        {
+          id: 'group-1',
+          productos: { name: 'Yerba' },
+          group_orders: [
+            {
+              id: 'order-held',
+              status: 'PAYMENT_HELD',
+              payment_intent_id: 'payment-held-id',
+              profiles: { email: 'vecino1@example.com' },
+            },
+            {
+              id: 'order-confirmed',
+              status: 'CONFIRMED',
+              payment_intent_id: 'payment-confirmed-id',
+              profiles: { email: 'vecino2@example.com' },
+            },
+            {
+              id: 'order-pending',
+              status: 'PENDING',
+              payment_intent_id: null,
+              profiles: { email: 'vecino3@example.com' },
+            },
+          ],
+        },
+      ]);
 
-      const mockPendingOrders = [
-        { id: 'order-1', payment_intent_id: 'payment-1' },
-        { id: 'order-2', payment_intent_id: 'payment-2' },
-      ];
-      mockPrismaService.group_orders.findMany
-        .mockResolvedValueOnce(mockPendingOrders) // Primer llamado (PAYMENT_HELD)
-        .mockResolvedValueOnce([]); // Segundo llamado (CONFIRMED)
-
-      // Simular ejecución de transacción ejecutando la callback provista
-      mockPrismaService.$transaction.mockImplementationOnce(async (cb) => {
-        return await cb(mockPrismaService);
-      });
+      mockPrismaService.$transaction.mockImplementationOnce(async (cb) => cb(mockPrismaService));
 
       await service.handleExpiration();
 
-      expect(mockPrismaService.buy_groups.findMany).toHaveBeenCalled();
-      expect(mockPrismaService.$transaction).toHaveBeenCalled();
+      expect(mockMercadoPagoService.cancelPayment).toHaveBeenCalledWith(
+        'payment-held-id',
+        'expire-cancel-order-held',
+      );
+      expect(mockMercadoPagoService.refundPayment).toHaveBeenCalledWith(
+        'payment-confirmed-id',
+        'expire-refund-order-confirmed',
+      );
       expect(mockPrismaService.buy_groups.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['group-1', 'group-2'] } },
-        data: { status: 'CANCELLED' },
+        where: { id: { in: ['group-1'] }, status: 'OPEN' },
+        data: expect.objectContaining({ status: 'CANCELLED' }),
       });
       expect(mockPrismaService.group_orders.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: { in: ['order-1', 'order-2'] },
-        },
+        where: { id: { in: ['order-held', 'order-confirmed', 'order-pending'] } },
         data: { status: 'CANCELLED' },
+      });
+      expect(mockEventEmitter.emit).toHaveBeenCalledWith('buyGroup.cancelled', {
+        emails: ['vecino1@example.com', 'vecino2@example.com'],
+        groupName: 'Yerba',
       });
     });
 
-    it('should cancel expired groups, release HELD orders and refund CONFIRMED orders', async () => {
-      const mockExpiredGroups = [{ id: 'group-1' }];
-      mockPrismaService.buy_groups.findMany
-        .mockResolvedValueOnce(mockExpiredGroups)
-        .mockResolvedValueOnce([]);
+    it('should NOT mark a group CANCELLED or emit cancelled email if a refund/cancel rejects or fails', async () => {
+      mockPrismaService.buy_groups.findMany.mockResolvedValueOnce([
+        {
+          id: 'group-fail',
+          productos: { name: 'Aceite' },
+          group_orders: [
+            {
+              id: 'order-ok',
+              status: 'PAYMENT_HELD',
+              payment_intent_id: 'pay-ok',
+              profiles: { email: 'ok@example.com' },
+            },
+            {
+              id: 'order-err',
+              status: 'CONFIRMED',
+              payment_intent_id: 'pay-err',
+              profiles: { email: 'err@example.com' },
+            },
+          ],
+        },
+      ]);
 
-      const mockPendingOrders = [
-        { id: 'order-held', payment_intent_id: 'payment-held-id' },
-      ];
-      const mockConfirmedOrders = [
-        { id: 'order-confirmed', payment_intent_id: 'payment-confirmed-id' },
-      ];
-
-      mockPrismaService.group_orders.findMany
-        .mockResolvedValueOnce(mockPendingOrders) // Primer llamado (PAYMENT_HELD)
-        .mockResolvedValueOnce(mockConfirmedOrders); // Segundo llamado (CONFIRMED)
-
-      // Simular ejecución de transacción
-      mockPrismaService.$transaction.mockImplementationOnce(async (cb) => {
-        return await cb(mockPrismaService);
-      });
+      mockMercadoPagoService.cancelPayment.mockResolvedValueOnce(true);
+      mockMercadoPagoService.refundPayment.mockRejectedValueOnce(new Error('MP timeout'));
+      mockPrismaService.$transaction.mockImplementationOnce(async (cb) => cb(mockPrismaService));
 
       await service.handleExpiration();
 
-      expect(mockMercadoPagoService.cancelPayment).toHaveBeenCalledWith('payment-held-id');
-      expect(mockMercadoPagoService.refundPayment).toHaveBeenCalledWith('payment-confirmed-id');
-
-      expect(mockPrismaService.buy_groups.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['group-1'] } },
+      expect(mockPrismaService.buy_groups.updateMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.group_orders.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['order-ok'] } },
         data: { status: 'CANCELLED' },
       });
+      expect(mockEventEmitter.emit).not.toHaveBeenCalled();
+    });
+  });
 
-      expect(mockPrismaService.group_orders.updateMany).toHaveBeenCalledWith({
+  describe('handleCleanupPendingOrders', () => {
+    it('should delete PENDING orders older than 5 minutes', async () => {
+      mockPrismaService.group_orders.deleteMany.mockResolvedValueOnce({ count: 2 });
+
+      await service.handleCleanupPendingOrders();
+
+      expect(mockPrismaService.group_orders.deleteMany).toHaveBeenCalledWith({
         where: {
-          id: { in: ['order-held', 'order-confirmed'] },
+          status: 'PENDING',
+          created_at: { lte: expect.any(Date) },
         },
-        data: { status: 'CANCELLED' },
       });
     });
   });
