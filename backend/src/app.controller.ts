@@ -1,4 +1,5 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException, UseGuards } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service';
 import { RolesGuard } from './auth/roles.guard';
 import { Roles } from './auth/roles.decorator';
@@ -12,6 +13,35 @@ export class AppController {
   @Get()
   getHello(): string {
     return this.appService.getHello();
+  }
+
+  @Get('health')
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Liveness probe endpoint' })
+  getHealth() {
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Get('health/ready')
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Readiness probe verifying PostgreSQL connectivity' })
+  async getReadiness() {
+    const ready = await this.appService.checkReadiness();
+    if (!ready) {
+      throw new ServiceUnavailableException({
+        status: 'error',
+        database: 'unreachable',
+        timestamp: new Date().toISOString(),
+      });
+    }
+    return {
+      status: 'ok',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+    };
   }
 
   @Get('admin/dashboard-stats')

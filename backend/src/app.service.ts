@@ -9,6 +9,15 @@ export class AppService {
     return 'Hello World!';
   }
 
+  async checkReadiness(): Promise<boolean> {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async getAdminDashboardStats() {
     const [totalProductos, totalNodos] = await Promise.all([
       this.prisma.productos.count(),

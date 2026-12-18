@@ -4,6 +4,9 @@ engram-export.json
 # Environments and Secrets
 .env
 .env.*
+!.env.example
 backend/.env
-frontend/src/environments/environment.ts
-frontend/src/environments/environment.prod.ts
+backend/.env.*
+!backend/.env.example
+backend/ssl/
+backend/scratch/
