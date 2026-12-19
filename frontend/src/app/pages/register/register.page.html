@@ -179,6 +179,8 @@
         <h2 class="text-xl font-extrabold text-[#002d4b] mb-2">¡Casi listo!</h2>
         <p class="text-[#666666] text-[0.95rem]">Te enviamos un código de verificación a: <br><strong
             class="text-[#002d4b]">{{ registeredEmail }}</strong></p>
+        <p class="text-[#666666] text-[0.8rem] mt-2 leading-tight px-2">Si no lo encontrás en tu bandeja de entrada,
+          revisá la carpeta de spam o correo no deseado.</p>
       </div>
 
       <form [formGroup]="otpForm" (ngSubmit)="onVerifyOtp()">
@@ -210,6 +212,12 @@
         </ion-text>
         }
 
+        @if (resendMessage) {
+        <ion-text color="success" class="ion-text-center">
+          <p class="block mt-1 pl-1 text-[0.9rem]">{{ resendMessage }}</p>
+        </ion-text>
+        }
+
         <ion-button expand="block" type="submit"
           class="[--background:#006b4d] [--color:#ffffff] [--border-radius:12px] mt-8 h-14 text-[1.1rem] font-bold normal-case"
           [disabled]="isLoading">
@@ -217,6 +225,17 @@
           <span>Verificar y Entrar</span>
           }
           @if (isLoading) {
+          <ion-spinner name="crescent"></ion-spinner>
+          }
+        </ion-button>
+
+        <ion-button expand="block" fill="outline" type="button" (click)="onResendOtp()"
+          class="[--color:#006b4d] [--border-color:#006b4d] [--border-radius:12px] mt-3 h-12 text-[0.95rem] font-bold normal-case"
+          [disabled]="isResending || isLoading">
+          @if (!isResending) {
+          <span>Reenviar código</span>
+          }
+          @if (isResending) {
           <ion-spinner name="crescent"></ion-spinner>
           }
         </ion-button>

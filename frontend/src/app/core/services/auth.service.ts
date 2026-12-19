@@ -189,6 +189,17 @@ export class AuthService implements OnDestroy {
         return { user: null, error: this.mapError(error) };
       }
 
+      if (Array.isArray(user?.identities) && user.identities.length === 0) {
+        return {
+          user: null,
+          error: {
+            code: 'auth/user-already-exists',
+            message:
+              'El correo electrónico ya se encuentra registrado. Iniciá sesión o probá con otro correo.',
+          },
+        };
+      }
+
       const profile: Profile = {
         id: user?.id || '',
         email: user?.email || email,
@@ -351,6 +362,29 @@ export class AuthService implements OnDestroy {
         error: {
           code: 'auth/unexpected',
           message: 'Error al verificar el código.',
+          originalError: err,
+        },
+      };
+    }
+  }
+
+  async resendOtp(email: string): Promise<{ error: AppError | null }> {
+    try {
+      const { error } = await this.authProvider.resendOtp({
+        email,
+        type: 'signup',
+      });
+
+      if (error) {
+        return { error: this.mapError(error) };
+      }
+
+      return { error: null };
+    } catch (err) {
+      return {
+        error: {
+          code: 'auth/unexpected',
+          message: 'Ocurrió un error inesperado al reenviar el código.',
           originalError: err,
         },
       };
