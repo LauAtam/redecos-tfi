@@ -3,14 +3,27 @@ import { provideRouter } from '@angular/router';
 import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
-  it('should create the app', async () => {
+  beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
-      providers: [provideRouter([])]
+      providers: [provideRouter([])],
     }).compileComponents();
-    
+  });
+
+  it('should create the app', () => {
     const fixture = TestBed.createComponent(AppComponent);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+  });
+
+  it('should render fluid ion-app shell containing ion-router-outlet', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+
+    const ionApp = fixture.nativeElement.querySelector('ion-app');
+    const outlet = fixture.nativeElement.querySelector('ion-router-outlet');
+    expect(ionApp).not.toBeNull();
+    expect(ionApp.classList.contains('w-full')).toBeTrue();
+    expect(outlet).not.toBeNull();
   });
 });

@@ -24,8 +24,17 @@ module.exports = function (config) {
       subdir: '.',
       reporters: [
         { type: 'html' },
-        { type: 'text-summary' }
-      ]
+        { type: 'text-summary' },
+        { type: 'json-summary' }
+      ],
+      check: {
+        global: {
+          statements: 80,
+          lines: 80,
+          functions: 80,
+          branches: 70
+        }
+      }
     },
     reporters: ['progress', 'kjhtml'],
     port: 9876,
