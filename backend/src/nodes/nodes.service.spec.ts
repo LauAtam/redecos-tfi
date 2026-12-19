@@ -120,4 +120,24 @@ describe('NodesService', () => {
       );
     });
   });
+
+  it('delegates update, remove, getDashboardStats, getCoordinatorNodeId, and getReadyOrdersForNode', async () => {
+    mockNodesRepository.update.mockResolvedValueOnce({ id: 'n1', name: 'Updated' });
+    await expect(service.update('n1', { name: 'Updated' })).resolves.toEqual({
+      id: 'n1',
+      name: 'Updated',
+    });
+
+    mockNodesRepository.remove.mockResolvedValueOnce({ deleted: true });
+    await expect(service.remove('n1')).resolves.toEqual({ deleted: true });
+
+    mockNodesRepository.getDashboardStats.mockResolvedValueOnce({ node: { id: 'n1' } });
+    await expect(service.getDashboardStats('n1')).resolves.toEqual({ node: { id: 'n1' } });
+
+    mockNodesRepository.getCoordinatorNodeId.mockResolvedValueOnce('n1');
+    await expect(service.getCoordinatorNodeId('coord-1')).resolves.toBe('n1');
+
+    mockNodesRepository.getReadyOrdersForNode.mockResolvedValueOnce([]);
+    await expect(service.getReadyOrdersForNode('n1')).resolves.toEqual([]);
+  });
 });

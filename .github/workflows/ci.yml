@@ -18,7 +18,7 @@ jobs:
             echo "ERROR: Forbidden secret or scratch artifacts tracked in git."
             exit 1
           fi
-          if git grep -n -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|APP_USR-[0-9]{10,}-[0-9]{6}-[a-f0-9]{16,}' -- ':!.github/workflows/ci.yml'; then
+          if git grep -n -E 'BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY|APP_USR-[0-9]{10,}-[0-9]{6}-[a-f0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}' -- ':!.github/workflows/ci.yml'; then
             echo "ERROR: Potential credential or private key leaked in tracked files."
             exit 1
           fi
@@ -39,8 +39,44 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx prisma generate
-      - run: npm test
+      - run: npm run test:cov
       - run: npm run build
+
+  backend-db-integration:
+    name: Backend Postgres 17 RLS & Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: redeco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d redeco_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/redeco_test
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/redeco_test
+      NODE_ENV: test
+      OTP_HASH_SECRET: ci-test-otp-hash-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run test:integration:db
 
   frontend:
     name: Frontend Test & Build
@@ -59,5 +95,5 @@ jobs:
       - name: Run Karma unit tests (ChromeHeadlessCI)
         env:
           CHROME_BIN: /usr/bin/google-chrome
-        run: npx ng test --watch=false --browsers=ChromeHeadlessCI
+        run: npx ng test --watch=false --browsers=ChromeHeadlessCI --code-coverage
       - run: npm run build

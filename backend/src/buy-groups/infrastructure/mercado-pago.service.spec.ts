@@ -241,4 +241,140 @@ describe('MercadoPagoService (Orders API)', () => {
     const ok = await service.capturePayment('ORD502', 'capture-1');
     expect(ok).toBe(false);
   });
+
+  it('should cover authorized/unknown statuses, network exceptions, and non-prod mock paths', async () => {
+    const prodService = new MercadoPagoService(prodConfig());
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'authorized' }),
+    } as Response);
+    expect(await prodService.getPaymentStatus('ORD-AUTH')).toBe('authorized');
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'mystery_state' }),
+    } as Response);
+    expect(await prodService.getPaymentStatus('ORD-MYSTERY')).toBeNull();
+
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: async () => ({}),
+    } as Response);
+    expect(await prodService.getPaymentStatus('ORD-404')).toBeNull();
+
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('network down'));
+    expect(await prodService.getPaymentStatus('ORD-ERR')).toBeNull();
+
+    jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('timeout'));
+    expect(await prodService.cancelPayment('ORD-ERR')).toBe(false);
+
+    const mockService = new MercadoPagoService(
+      createConfig({
+        NODE_ENV: 'development',
+        BYPASS_PAYMENTS: 'true',
+        MERCADO_PAGO_ACCESS_TOKEN: '',
+      }),
+    );
+    const created = await mockService.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+    expect(created.id).toMatch(/^mp_order_mock_/);
+    expect(created.status).toBe('authorized');
+    expect(await mockService.capturePayment('ORD-ANY')).toBe(true);
+    expect(await mockService.getPaymentStatus('ORD-ANY')).toBeNull();
+    expect(await mockService.getOrCreateCustomer('a@b.com')).toMatch(/^mp_cust_mock_/);
+    expect((await mockService.saveCard('mp_cust_1', 'tok')).id).toMatch(/^mp_card_mock_/);
+    expect(await mockService.deleteCard('mp_cust_1', 'mp_card_1')).toBe(true);
+  });
+
+  it('should search or create customers, save cards, and delete cards over configured non-prod base URL', async () => {
+    const service = new MercadoPagoService(
+      createConfig({
+        NODE_ENV: 'test',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'test-token',
+        MERCADO_PAGO_API_BASE_URL: 'http://127.0.0.1:4010///',
+      }),
+    );
+
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ id: 'cust-found' }] }),
+    } as Response);
+    expect(await service.getOrCreateCustomer('vecino@test.com')).toBe('cust-found');
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      'http://127.0.0.1:4010/v1/customers/search?email=vecino%40test.com',
+    );
+
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ results: [] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ id: 'cust-created' }),
+      } as Response);
+    expect(await service.getOrCreateCustomer('new@test.com')).toBe('cust-created');
+
+    fetchSpy
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        json: async () => ({}),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ message: 'bad email' }),
+      } as Response);
+    await expect(service.getOrCreateCustomer('bad@test.com')).rejects.toThrow('bad email');
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 987,
+        last_four_digits: '4242',
+        payment_method: { id: 'master' },
+        expiration_month: 8,
+        expiration_year: 2029,
+      }),
+    } as Response);
+    expect(await service.saveCard('cust-created', 'tok-save')).toEqual({
+      id: '987',
+      last_four: '4242',
+      brand: 'master',
+      expiration_mo: 8,
+      expiration_yr: 2029,
+    });
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      json: async () => ({ message: 'invalid card token' }),
+    } as Response);
+    await expect(service.saveCard('cust-created', 'tok-bad')).rejects.toMatchObject({
+      message: 'invalid card token',
+    });
+
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200 } as Response);
+    expect(await service.deleteCard('cust-created', 'card-1')).toBe(true);
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      json: async () => ({ message: 'card not found' }),
+    } as Response);
+    expect(await service.deleteCard('cust-created', 'card-missing')).toBe(false);
+
+    fetchSpy.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await service.deleteCard('cust-created', 'card-err')).toBe(false);
+  });
 });

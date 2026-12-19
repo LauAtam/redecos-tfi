@@ -13,6 +13,11 @@ describe('ProfilesController', () => {
     updateProfile: jest.fn(),
     getProfile: jest.fn(),
     getProfileForCaller: jest.fn(),
+    requestAccountDeletion: jest.fn(),
+    listCards: jest.fn(),
+    addCard: jest.fn(),
+    deleteCard: jest.fn(),
+    getSavingsStats: jest.fn(),
   };
 
   const mockConfigService = {
@@ -79,5 +84,29 @@ describe('ProfilesController', () => {
         'NODO',
       );
     });
+  });
+
+  it('delegates getProfile, requestAccountDeletion, listCards, addCard, deleteCard, and getSavingsStats', async () => {
+    const req = { user: { id: 'u-1', role: 'CLIENTE' } };
+
+    await controller.getProfile(req);
+    expect(mockProfilesService.getProfile).toHaveBeenCalledWith('u-1');
+
+    await controller.requestAccountDeletion(req, { reason: 'Ya no la uso' });
+    expect(mockProfilesService.requestAccountDeletion).toHaveBeenCalledWith('u-1', {
+      reason: 'Ya no la uso',
+    });
+
+    await controller.listCards(req);
+    expect(mockProfilesService.listCards).toHaveBeenCalledWith('u-1');
+
+    await controller.addCard(req, { token: 'tok-123' });
+    expect(mockProfilesService.addCard).toHaveBeenCalledWith('u-1', 'tok-123');
+
+    await controller.deleteCard(req, 'card-1');
+    expect(mockProfilesService.deleteCard).toHaveBeenCalledWith('u-1', 'card-1');
+
+    await controller.getSavingsStats(req);
+    expect(mockProfilesService.getSavingsStats).toHaveBeenCalledWith('u-1');
   });
 });

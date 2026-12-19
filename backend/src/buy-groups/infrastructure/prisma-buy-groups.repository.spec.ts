@@ -1,6 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { PrismaBuyGroupsRepository } from './prisma-buy-groups.repository';
+import {
+  PrismaBuyGroupsRepository,
+  reversePaymentByRemoteStatus,
+} from './prisma-buy-groups.repository';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MercadoPagoService } from './mercado-pago.service';
 
@@ -523,5 +526,396 @@ describe('PrismaBuyGroupsRepository', () => {
       data: { status: 'CANCELLED' },
     });
     expect(reconcileTx.buy_groups.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reversePaymentByRemoteStatus handles all remote states and exceptions', async () => {
+    mockMp.getPaymentStatus.mockResolvedValueOnce('cancelled');
+    await expect(reversePaymentByRemoteStatus(mockMp, 'mp-1', 'k', 'o1')).resolves.toBe(true);
+
+    mockMp.getPaymentStatus.mockResolvedValueOnce('approved');
+    mockMp.refundPayment.mockResolvedValueOnce(true);
+    await expect(reversePaymentByRemoteStatus(mockMp, 'mp-2', 'k', 'o2')).resolves.toBe(true);
+    expect(mockMp.refundPayment).toHaveBeenCalledWith('mp-2', 'k-refund-o2');
+
+    mockMp.getPaymentStatus.mockResolvedValueOnce('authorized');
+    mockMp.cancelPayment.mockResolvedValueOnce(true);
+    await expect(reversePaymentByRemoteStatus(mockMp, 'mp-3', 'k', 'o3')).resolves.toBe(true);
+    expect(mockMp.cancelPayment).toHaveBeenCalledWith('mp-3', 'k-cancel-o3');
+
+    mockMp.getPaymentStatus.mockResolvedValueOnce(null);
+    await expect(reversePaymentByRemoteStatus(mockMp, 'mp-4', 'k', 'o4')).resolves.toBe(false);
+
+    mockMp.getPaymentStatus.mockRejectedValueOnce(new Error('boom'));
+    await expect(reversePaymentByRemoteStatus(mockMp, 'mp-5', 'k', 'o5')).resolves.toBe(false);
+  });
+
+  it('covers getActiveGroups, getMyOrders, findFiltered, getCoordinatorNodeId, and getGroupNodeId', async () => {
+    mockPrisma.buy_groups.findMany.mockResolvedValueOnce([
+      {
+        id: 'g1',
+        product_id: 'p1',
+        node_id: 'n1',
+        status: 'OPEN',
+        target_size: 4,
+        created_at: new Date(),
+        closed_at: null,
+        expires_at: new Date(Date.now() + 60000),
+        productos: {
+          id: 'p1',
+          name: 'Yerba',
+          description: 'Desc',
+          price: 100,
+          bulk_size: 4,
+          image_url: null,
+          retail_price: 150,
+        },
+        group_orders: [
+          { quantity: 2, status: 'CONFIRMED', payment_intent_id: 'mp-1' },
+          { quantity: 1, status: 'CANCELLED', payment_intent_id: 'mp-2' },
+          { quantity: 1, status: 'PENDING', payment_intent_id: 'mp-stranded' },
+        ],
+      },
+    ]);
+    const active = await repo.getActiveGroups('n1');
+    expect(active[0].unitsBought).toBe(2);
+    expect(active[0].unitsLeft).toBe(2);
+    expect(active[0].progress).toBe(50);
+
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        id: 'o1',
+        group_id: 'g1',
+        profile_id: 'u1',
+        quantity: 1,
+        unit_price: 100,
+        status: 'CONFIRMED',
+        created_at: new Date(),
+        buy_groups: {
+          id: 'g1',
+          status: 'OPEN',
+          target_size: 4,
+          productos: { id: 'p1', name: 'Yerba', price: 100, image_url: null },
+          nodos: { id: 'n1', name: 'Centro', address: 'Av. 1' },
+        },
+      },
+    ]);
+    const myOrders = await repo.getMyOrders('u1');
+    expect(myOrders[0].group.node.name).toBe('Centro');
+
+    mockPrisma.buy_groups.findMany.mockResolvedValueOnce([
+      {
+        id: 'g2',
+        product_id: 'p1',
+        node_id: 'n1',
+        status: 'OPEN',
+        target_size: 0,
+        created_at: new Date(),
+        closed_at: null,
+        expires_at: new Date(),
+        productos: {
+          id: 'p1',
+          name: 'Yerba',
+          description: null,
+          price: 100,
+          bulk_size: 4,
+          image_url: null,
+          retail_price: 150,
+        },
+        nodos: { id: 'n1', name: 'Centro', address: 'Av. 1' },
+        group_orders: [
+          {
+            id: 'o2',
+            quantity: 1,
+            status: 'CONFIRMED',
+            payment_intent_id: 'mp-1',
+            profiles: { first_name: '', last_name: '', email: 'v@test.com' },
+          },
+        ],
+      },
+    ]);
+    const filtered = await repo.findFiltered({ status: 'OPEN', nodeId: 'n1', productId: 'p1' });
+    expect(filtered[0].orders[0].buyerName).toBe('Vecino');
+    expect(filtered[0].progress).toBe(0);
+
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ default_node_id: 'n1' });
+    await expect(repo.getCoordinatorNodeId('u1')).resolves.toBe('n1');
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({ node_id: 'n1' });
+    await expect(repo.getGroupNodeId('g1')).resolves.toBe('n1');
+  });
+
+  it('covers joinOrCreateGroup validation, expired group release, happy close, payment rejection, and partial capture failure', async () => {
+    const baseDto = {
+      productId: 'prod-1',
+      nodeId: 'node-1',
+      quantity: 1,
+      paymentToken: 'tok',
+      paymentMethodId: 'visa',
+      cardholderEmail: 'u@test.com',
+    };
+
+    await expect(repo.joinOrCreateGroup('u1', { ...baseDto, quantity: 0 })).rejects.toThrow(
+      /mayor a cero/,
+    );
+
+    mockPrisma.productos.findUnique.mockResolvedValueOnce(null);
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com' });
+    await expect(repo.joinOrCreateGroup('u1', baseDto)).rejects.toThrow(/producto no existe/);
+
+    mockPrisma.productos.findUnique.mockResolvedValueOnce({ price: 100, bulk_size: 2, stock: 5 });
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce(null);
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com' });
+    await expect(repo.joinOrCreateGroup('u1', baseDto)).rejects.toThrow(/punto de retiro no existe/);
+
+    // Expired group release -> creates new group -> rejected payment cleans up temp order + empty group
+    mockPrisma.productos.findUnique.mockResolvedValueOnce({ price: 100, bulk_size: 2, stock: 5 });
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com', customer_id: null });
+    mockPrisma.$transaction
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'prod-1', price: 100, bulk_size: 2, stock: 5 }]),
+          buy_groups: {
+            findFirst: jest
+              .fn()
+              .mockResolvedValueOnce(null)
+              .mockResolvedValueOnce({ id: 'grp-exp' }),
+          },
+        }),
+      )
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          group_orders: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }) },
+          buy_groups: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }) },
+        }),
+      )
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'prod-1', price: 100, bulk_size: 2, stock: 5 }]),
+          buy_groups: {
+            findFirst: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(null),
+            create: jest.fn().mockResolvedValueOnce({ id: 'grp-new', target_size: 2 }),
+          },
+          group_orders: {
+            deleteMany: jest.fn().mockResolvedValueOnce({ count: 0 }),
+            findMany: jest.fn().mockResolvedValueOnce([]),
+            create: jest.fn().mockResolvedValueOnce({ id: 'ord-rej' }),
+          },
+        }),
+      )
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'grp-new' }]),
+          group_orders: { count: jest.fn().mockResolvedValueOnce(0) },
+          buy_groups: { delete: jest.fn().mockResolvedValueOnce({ id: 'grp-new' }) },
+        }),
+      );
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'grp-exp',
+      status: 'OPEN',
+      productos: { name: 'Yerba' },
+      group_orders: [
+        { id: 'ord-exp', status: 'PAYMENT_HELD', payment_intent_id: 'mp-exp', profiles: { email: 'e@test.com' } },
+      ],
+    });
+    mockMp.cancelPayment.mockResolvedValueOnce(true);
+    mockMp.createPreauthorizedPayment.mockResolvedValueOnce({ id: 'mp-rej', status: 'rejected' });
+    mockPrisma.group_orders.deleteMany.mockResolvedValueOnce({ count: 1 });
+
+    await expect(repo.joinOrCreateGroup('u1', baseDto)).rejects.toThrow(/rechazado/);
+    expect(mockEvents.emit).toHaveBeenCalledWith('buyGroup.cancelled', {
+      emails: ['e@test.com'],
+      groupName: 'Yerba',
+    });
+
+    // Happy path completing group and emitting buyGroup.consolidated
+    mockPrisma.productos.findUnique
+      .mockResolvedValueOnce({ price: 100, bulk_size: 1, stock: 3 })
+      .mockResolvedValueOnce({ stock: 3 });
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com', customer_id: 'c1' });
+    mockPrisma.$transaction
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'prod-1', price: 100, bulk_size: 1, stock: 3 }]),
+          buy_groups: { findFirst: jest.fn().mockResolvedValueOnce({ id: 'grp-ok', target_size: 1 }) },
+          group_orders: {
+            deleteMany: jest.fn().mockResolvedValueOnce({ count: 0 }),
+            findMany: jest.fn().mockResolvedValueOnce([]),
+            create: jest.fn().mockResolvedValueOnce({ id: 'ord-ok' }),
+          },
+        }),
+      )
+      .mockImplementationOnce(async (cb: any) =>
+        cb({
+          $queryRaw: jest.fn().mockResolvedValueOnce([{ id: 'grp-ok', status: 'OPEN' }]),
+          productos: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }) },
+          buy_groups: { update: jest.fn().mockResolvedValueOnce({ id: 'grp-ok', status: 'COMPLETED' }) },
+          group_orders: { updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }) },
+        }),
+      );
+    mockMp.createPreauthorizedPayment.mockResolvedValueOnce({ id: 'mp-ok', status: 'authorized' });
+    mockPrisma.buy_groups.findUnique
+      .mockResolvedValueOnce({ status: 'OPEN', target_size: 1 })
+      .mockResolvedValueOnce({
+        id: 'grp-ok',
+        productos: { name: 'Yerba' },
+        group_orders: [{ profiles: { email: 'u@test.com' } }],
+      });
+    mockPrisma.group_orders.findUnique.mockResolvedValueOnce({ id: 'ord-ok', status: 'PENDING' });
+    mockPrisma.group_orders.update.mockResolvedValueOnce({ id: 'ord-ok', status: 'PAYMENT_HELD' });
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      { id: 'ord-ok', quantity: 1, payment_intent_id: 'mp-ok', status: 'PAYMENT_HELD' },
+    ]);
+    mockMp.capturePayment.mockResolvedValueOnce(true);
+
+    const joined = await repo.joinOrCreateGroup('u1', baseDto);
+    expect(joined.status).toBe('CONFIRMED');
+  });
+
+  it('covers updateStatus NODO checks, SHIPPED/READY/FINALIZED events, stranded CANCELLED, and consolidateGroups edge cases', async () => {
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce(null);
+    await expect(repo.updateStatus('missing', 'CANCELLED', 'ADMIN', 'a1')).rejects.toThrow(
+      BadRequestException,
+    );
+
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'g1',
+      node_id: 'n1',
+      status: 'SHIPPED',
+      target_size: 2,
+      group_orders: [],
+    });
+    await expect(repo.updateStatus('g1', 'READY_FOR_PICKUP', 'NODO')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'g1',
+      node_id: 'n1',
+      status: 'SHIPPED',
+      target_size: 2,
+      group_orders: [],
+    });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ default_node_id: 'n-other' });
+    await expect(repo.updateStatus('g1', 'READY_FOR_PICKUP', 'NODO', 'c1')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'g1',
+      node_id: 'n1',
+      status: 'COMPLETED',
+      target_size: 2,
+      group_orders: [],
+    });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ default_node_id: 'n1' });
+    await expect(repo.updateStatus('g1', 'PROCESSING_ORDER', 'NODO', 'c1')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'g1',
+      node_id: 'n1',
+      status: 'COMPLETED',
+      target_size: 2,
+      group_orders: [{ id: 'o1', status: 'CONFIRMED', quantity: 1 }],
+    });
+    await expect(repo.updateStatus('g1', 'PROCESSING_ORDER', 'ADMIN', 'a1')).rejects.toThrow(
+      /unidades del bulto/,
+    );
+
+    mockPrisma.buy_groups.findUnique
+      .mockResolvedValueOnce({
+        id: 'g-fin',
+        node_id: 'n1',
+        status: 'READY_FOR_PICKUP',
+        target_size: 1,
+        group_orders: [],
+      })
+      .mockResolvedValueOnce({
+        id: 'g-fin',
+        productos: { name: 'Aceite' },
+        group_orders: [{ profiles: { email: 'fin@test.com' } }],
+      });
+    mockPrisma.$transaction.mockImplementationOnce(async (cb: any) =>
+      cb({
+        buy_groups: {
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+          findUnique: jest.fn().mockResolvedValueOnce({ id: 'g-fin', status: 'FINALIZED' }),
+        },
+        group_orders: {
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+        },
+      }),
+    );
+    const finalized = await repo.updateStatus('g-fin', 'FINALIZED', 'ADMIN', 'a1');
+    expect(finalized.status).toBe('FINALIZED');
+
+    // Cancel OPEN group with stranded PENDING order and payment failure partial cleanup
+    mockPrisma.buy_groups.findUnique.mockResolvedValueOnce({
+      id: 'g-can',
+      node_id: 'n1',
+      product_id: 'p1',
+      status: 'OPEN',
+      target_size: 2,
+      group_orders: [
+        { id: 'o-held', status: 'PAYMENT_HELD', payment_intent_id: 'mp-h' },
+        { id: 'o-pend', status: 'PENDING', payment_intent_id: 'mp-p' },
+      ],
+    });
+    mockMp.cancelPayment.mockResolvedValueOnce(true);
+    mockMp.getPaymentStatus.mockResolvedValueOnce(null);
+    mockPrisma.group_orders.updateMany.mockResolvedValueOnce({ count: 1 });
+    await expect(repo.updateStatus('g-can', 'CANCELLED', 'ADMIN', 'a1')).rejects.toThrow(
+      /no fue cancelado/,
+    );
+    expect(mockPrisma.group_orders.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['o-held'] } },
+      data: { status: 'CANCELLED' },
+    });
+
+    // consolidateGroups: missing node, forbidden NODO, merge two groups for same product
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce(null);
+    await expect(repo.consolidateGroups('a1', 'ADMIN', { nodeId: 'n-miss' })).rejects.toThrow(
+      BadRequestException,
+    );
+
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'n1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ default_node_id: 'n2' });
+    await expect(repo.consolidateGroups('c1', 'NODO', { nodeId: 'n1' })).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'n1' });
+    mockPrisma.$transaction.mockImplementationOnce(async (cb: any) =>
+      cb({
+        buy_groups: {
+          findMany: jest.fn().mockResolvedValueOnce([
+            {
+              id: 'g1',
+              product_id: 'p1',
+              target_size: 2,
+              productos: { name: 'Aceite', price: 500, bulk_size: 2 },
+              group_orders: [{ quantity: 2, unit_price: 500 }],
+            },
+            {
+              id: 'g2',
+              product_id: 'p1',
+              target_size: 2,
+              productos: { name: 'Aceite', price: 600, bulk_size: 2 },
+              group_orders: [{ quantity: 2, unit_price: 600 }],
+            },
+          ]),
+          updateMany: jest.fn().mockResolvedValueOnce({ count: 2 }),
+        },
+      }),
+    );
+    const merged = await repo.consolidateGroups('a1', 'ADMIN', { nodeId: 'n1' });
+    expect(merged.consolidatedGroupsCount).toBe(2);
+    expect(merged.items).toHaveLength(1);
+    expect(merged.items[0].totalQuantity).toBe(4);
+    expect(merged.items[0].totalBulks).toBe(2);
+    expect(merged.items[0].wholesaleUnitPrice).toBe(550);
   });
 });

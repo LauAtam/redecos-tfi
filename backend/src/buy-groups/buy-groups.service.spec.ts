@@ -12,6 +12,11 @@ describe('BuyGroupsService', () => {
     getActiveGroups: jest.fn(),
     joinOrCreateGroup: jest.fn(),
     getMyOrders: jest.fn(),
+    findFiltered: jest.fn(),
+    getCoordinatorNodeId: jest.fn(),
+    getGroupNodeId: jest.fn(),
+    updateStatus: jest.fn(),
+    consolidateGroups: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -77,6 +82,31 @@ describe('BuyGroupsService', () => {
       const result = await service.getMyOrders(userId);
       expect(result).toEqual(expectedResult);
       expect(mockBuyGroupsRepository.getMyOrders).toHaveBeenCalledWith(userId);
+    });
+  });
+
+  it('delegates findFiltered, getCoordinatorNodeId, getGroupNodeId, updateStatus, and consolidateGroups', async () => {
+    mockBuyGroupsRepository.findFiltered.mockResolvedValueOnce([{ id: 'g1' }]);
+    await expect(service.findFiltered({ status: 'OPEN', nodeId: 'n1' })).resolves.toEqual([
+      { id: 'g1' },
+    ]);
+
+    mockBuyGroupsRepository.getCoordinatorNodeId.mockResolvedValueOnce('n1');
+    await expect(service.getCoordinatorNodeId('coord-1')).resolves.toBe('n1');
+
+    mockBuyGroupsRepository.getGroupNodeId.mockResolvedValueOnce('n1');
+    await expect(service.getGroupNodeId('g1')).resolves.toBe('n1');
+
+    mockBuyGroupsRepository.updateStatus.mockResolvedValueOnce({ id: 'g1', status: 'SHIPPED' });
+    await expect(service.updateStatus('g1', 'SHIPPED', 'ADMIN', 'admin-1')).resolves.toEqual({
+      id: 'g1',
+      status: 'SHIPPED',
+    });
+
+    const dto = { nodeId: 'n1' };
+    mockBuyGroupsRepository.consolidateGroups.mockResolvedValueOnce({ consolidatedCount: 2 });
+    await expect(service.consolidateGroups('admin-1', 'ADMIN', dto)).resolves.toEqual({
+      consolidatedCount: 2,
     });
   });
 });

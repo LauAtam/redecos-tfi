@@ -3,6 +3,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
 import {
   AuthProvider,
+  AuthProviderError,
   AuthProviderResult,
   AuthSession,
   AuthStateChangeEvent,
@@ -82,6 +83,22 @@ export class SupabaseAuthAdapter implements AuthProvider {
     return {
       user: (data?.user as AuthProviderResult['user']) ?? null,
       session: (data?.session as AuthSession | null) ?? null,
+      error: error
+        ? { status: (error as any).status, code: error.code, message: error.message }
+        : null,
+    };
+  }
+
+  async resendOtp(params: {
+    email: string;
+    type: 'signup';
+  }): Promise<{ error: AuthProviderError | null }> {
+    const { error } = await this.supabase.auth.resend({
+      type: params.type,
+      email: params.email,
+    });
+
+    return {
       error: error
         ? { status: (error as any).status, code: error.code, message: error.message }
         : null,

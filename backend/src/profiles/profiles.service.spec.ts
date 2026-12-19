@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProfilesService } from './profiles.service';
 import { ProfilesRepository } from './interfaces/profiles-repository.interface';
 import { MercadoPagoService } from '../buy-groups/infrastructure/mercado-pago.service';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 
 describe('ProfilesService', () => {
   let service: ProfilesService;
@@ -193,6 +193,121 @@ describe('ProfilesService', () => {
 
       await expect(service.deleteCard(userId, cardId)).rejects.toThrow(BadRequestException);
       expect(mockProfilesRepository.deleteCard).not.toHaveBeenCalled();
+    });
+
+    it('should throw on missing card, mismatched owner, missing profile, and skip MP when no customer_id', async () => {
+      mockProfilesRepository.findCardById.mockResolvedValueOnce(null);
+      await expect(service.deleteCard(userId, cardId)).rejects.toThrow(NotFoundException);
+
+      mockProfilesRepository.findCardById.mockResolvedValueOnce({
+        id: cardId,
+        profile_id: 'other-user',
+        card_id: 'mp-1',
+      });
+      await expect(service.deleteCard(userId, cardId)).rejects.toThrow(BadRequestException);
+
+      mockProfilesRepository.findCardById.mockResolvedValueOnce({
+        id: cardId,
+        profile_id: userId,
+        card_id: 'mp-1',
+      });
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(null);
+      await expect(service.deleteCard(userId, cardId)).rejects.toThrow(NotFoundException);
+
+      mockProfilesRepository.findCardById.mockResolvedValueOnce({
+        id: cardId,
+        profile_id: userId,
+        card_id: 'mp-1',
+      });
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce({
+        id: userId,
+        customer_id: null,
+      });
+      mockProfilesRepository.deleteCard.mockResolvedValueOnce({});
+      expect(await service.deleteCard(userId, cardId)).toBe(true);
+      expect(mockMercadoPagoService.deleteCard).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('additional profile flows', () => {
+    it('requestAccountDeletion trims reason and throws when profile is missing', async () => {
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce(null);
+      await expect(service.requestAccountDeletion('u1', { reason: 'Motivo' })).rejects.toThrow(
+        NotFoundException,
+      );
+
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce({ id: 'u1' });
+      mockProfilesRepository.requestAccountDeletion.mockResolvedValueOnce({});
+      const res = await service.requestAccountDeletion('u1', { reason: '  Baja  ' });
+      expect(mockProfilesRepository.requestAccountDeletion).toHaveBeenCalledWith('u1', 'Baja');
+      expect(res.message).toMatch(/25\.326/);
+
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce({ id: 'u1' });
+      mockProfilesRepository.requestAccountDeletion.mockResolvedValueOnce({});
+      await service.requestAccountDeletion('u1', { reason: '   ' });
+      expect(mockProfilesRepository.requestAccountDeletion).toHaveBeenLastCalledWith('u1', null);
+    });
+
+    it('getProfileForCaller allows NODO when assigned node has access and rejects without node', async () => {
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce({
+        id: 'coord-1',
+        default_node_id: null,
+      });
+      await expect(
+        service.getProfileForCaller('client-1', 'coord-1', 'NODO'),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockProfilesRepository.findProfileById
+        .mockResolvedValueOnce({ id: 'coord-1', default_node_id: 'node-1' })
+        .mockResolvedValueOnce({ id: 'client-1', email: 'c@example.com' });
+      mockProfilesRepository.canNodeAccessClientProfile.mockResolvedValueOnce(true);
+      await expect(
+        service.getProfileForCaller('client-1', 'coord-1', 'NODO'),
+      ).resolves.toEqual({ id: 'client-1', email: 'c@example.com' });
+
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce(null);
+      await expect(service.getProfile('missing')).rejects.toThrow(NotFoundException);
+    });
+
+    it('addCard throws NotFoundException on missing profile, retries customer not found successfully, and maps generic errors', async () => {
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(null);
+      await expect(service.addCard('u1', 'tok')).rejects.toThrow(NotFoundException);
+
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce({
+        id: 'u1',
+        email: 'a@b.com',
+        customer_id: 'old-cust',
+      });
+      mockMercadoPagoService.saveCard
+        .mockRejectedValueOnce(new Error('customer not found'))
+        .mockResolvedValueOnce({
+          id: 'mp-c2',
+          last_four: '9999',
+          brand: 'master',
+          expiration_mo: 1,
+          expiration_yr: 2031,
+        });
+      mockMercadoPagoService.getOrCreateCustomer.mockResolvedValueOnce('new-cust');
+      mockProfilesRepository.updateCustomerId.mockResolvedValueOnce(undefined);
+      mockProfilesRepository.addCard.mockResolvedValueOnce({ id: 'db-c2' });
+      await expect(service.addCard('u1', 'tok')).resolves.toEqual({ id: 'db-c2' });
+
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce({
+        id: 'u1',
+        email: 'a@b.com',
+        customer_id: 'cust-1',
+      });
+      mockMercadoPagoService.saveCard.mockRejectedValueOnce(new Error('card declined'));
+      await expect(service.addCard('u1', 'tok')).rejects.toThrow(BadRequestException);
+    });
+
+    it('getSavingsStats throws when profile missing and delegates otherwise', async () => {
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce(null);
+      await expect(service.getSavingsStats('u1')).rejects.toThrow(NotFoundException);
+
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce({ id: 'u1' });
+      mockProfilesRepository.getSavingsStats.mockResolvedValueOnce({ totalSavings: 500 });
+      await expect(service.getSavingsStats('u1')).resolves.toEqual({ totalSavings: 500 });
     });
   });
 });

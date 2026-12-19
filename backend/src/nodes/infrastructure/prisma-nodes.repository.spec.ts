@@ -16,6 +16,13 @@ describe('PrismaNodesRepository', () => {
   beforeEach(() => {
     process.env = { ...originalEnv, NODE_ENV: 'test', OTP_HASH_SECRET: 'test-otp-secret' };
     mockPrisma = {
+      nodos: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        delete: jest.fn(),
+      },
       group_orders: {
         findMany: jest.fn(),
         updateMany: jest.fn(),
@@ -25,6 +32,7 @@ describe('PrismaNodesRepository', () => {
         update: jest.fn(),
       },
       buy_groups: {
+        count: jest.fn(),
         update: jest.fn(),
       },
       $transaction: jest.fn(),
@@ -234,5 +242,213 @@ describe('PrismaNodesRepository', () => {
     await expect(
       repo.confirmDelivery('client-3', generated.otp, ['order-1'], 'admin-1', 'ADMIN'),
     ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('covers node CRUD, getDashboardStats, pending/ready order listings, and successful confirmDelivery group finalization', async () => {
+    mockPrisma.nodos.findMany.mockResolvedValueOnce([
+      { id: 'n1', name: 'Centro', _count: { profiles: 7 } },
+    ]);
+    await expect(repo.findAll()).resolves.toEqual([
+      { id: 'n1', name: 'Centro', participants_count: 7 },
+    ]);
+
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce(null);
+    await expect(repo.findOne('missing')).rejects.toThrow(/not found/i);
+
+    mockPrisma.nodos.create.mockResolvedValueOnce({ id: 'n1', name: 'Centro' });
+    await expect(
+      repo.create({
+        name: 'Centro',
+        address: 'Av. 1',
+        manager_name: 'Ana',
+        latitude: -34.6,
+        longitude: -58.4,
+      }),
+    ).resolves.toEqual({ id: 'n1', name: 'Centro' });
+
+    mockPrisma.nodos.update.mockResolvedValueOnce({ id: 'n1', name: 'Sur' });
+    await repo.update('n1', {
+      name: 'Sur',
+      address: 'Av. 2',
+      manager_name: 'Luis',
+      latitude: -34.7,
+      longitude: -58.5,
+    });
+    mockPrisma.nodos.update.mockRejectedValueOnce({ code: 'P2025' });
+    await expect(repo.update('missing', { name: 'X' })).rejects.toThrow(/not found/i);
+    mockPrisma.nodos.update.mockRejectedValueOnce(new Error('db fail'));
+    await expect(repo.update('n1', { name: 'X' })).rejects.toThrow('db fail');
+
+    mockPrisma.nodos.delete.mockResolvedValueOnce({ id: 'n1' });
+    await expect(repo.remove('n1')).resolves.toEqual({ deleted: true });
+    mockPrisma.nodos.delete.mockRejectedValueOnce({ code: 'P2025' });
+    await expect(repo.remove('missing')).resolves.toEqual({ deleted: true });
+    mockPrisma.nodos.delete.mockRejectedValueOnce(new Error('fk error'));
+    await expect(repo.remove('n1')).rejects.toThrow('fk error');
+
+    mockPrisma.nodos.findUnique.mockResolvedValueOnce({
+      id: 'n1',
+      name: 'Centro',
+      address: 'Av. 1',
+      manager_name: 'Ana',
+    });
+    mockPrisma.buy_groups.count
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(4)
+      .mockResolvedValueOnce(5);
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        quantity: 2,
+        unit_price: 500,
+        created_at: new Date(),
+        buy_groups: { productos: { id: 'p1', name: 'Yerba' } },
+      },
+      {
+        quantity: 4,
+        unit_price: 250,
+        created_at: new Date(),
+        buy_groups: { productos: { id: 'p2', name: 'Arroz' } },
+      },
+    ]);
+    const dashboard = await repo.getDashboardStats('n1');
+    expect(dashboard.stats.totalSales).toBe(2000);
+    expect(dashboard.stats.totalEarnings).toBe(200);
+    expect(dashboard.charts.topProducts.labels).toEqual(['Arroz', 'Yerba']);
+
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([]);
+    await expect(repo.generateWithdrawalOtp('cli-empty')).rejects.toThrow(/No tenés pedidos/);
+
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        id: 'o1',
+        quantity: 1,
+        unit_price: 100,
+        status: 'CONFIRMED',
+        buy_groups: { node_id: 'n1', productos: { name: 'Yerba' }, nodos: { name: 'Centro' } },
+      },
+    ]);
+    const pending = await repo.getClientPendingOrders('cli-1', 'n1');
+    expect(pending[0].productName).toBe('Yerba');
+
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        id: 'o-no-prof',
+        profile_id: 'p-x',
+        profiles: null,
+        buy_groups: { node_id: 'n1', productos: { name: 'Sal' }, nodos: { name: 'Centro' } },
+      },
+      {
+        id: 'o1',
+        profile_id: 'p1',
+        quantity: 1,
+        unit_price: 100,
+        status: 'CONFIRMED',
+        profiles: { id: 'p1', first_name: 'Juan', last_name: 'Perez', email: 'j@test.com' },
+        buy_groups: { node_id: 'n1', productos: { name: 'Yerba' }, nodos: { name: 'Centro' } },
+      },
+      {
+        id: 'o2',
+        profile_id: 'p1',
+        quantity: 2,
+        unit_price: 150,
+        status: 'CONFIRMED',
+        profiles: { id: 'p1', first_name: 'Juan', last_name: 'Perez', email: 'j@test.com' },
+        buy_groups: { node_id: 'n1', productos: { name: 'Aceite' }, nodos: { name: 'Centro' } },
+      },
+    ]);
+    const ready = await repo.getReadyOrdersForNode('n1');
+    expect(ready).toHaveLength(1);
+    expect(ready[0].fullName).toBe('Juan Perez');
+    expect(ready[0].orders).toHaveLength(2);
+
+    // confirmDelivery edge cases + happy path
+    await expect(repo.confirmDelivery('c1', '123456', [], 'mgr', 'NODO')).rejects.toThrow(
+      /al menos una orden/,
+    );
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce(null);
+    await expect(repo.confirmDelivery('c1', '123456', ['o1'], 'mgr', 'ADMIN')).rejects.toThrow(
+      /Cliente no encontrado/,
+    );
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({
+      id: 'c1',
+      email: 'c1@test.com',
+      withdrawal_otp: null,
+      withdrawal_otp_exp: null,
+    });
+    await expect(repo.confirmDelivery('c1', '123456', ['o1'], 'mgr', 'ADMIN')).rejects.toThrow(
+      /No hay un código PIN activo/,
+    );
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({
+      id: 'c1',
+      email: 'c1@test.com',
+      withdrawal_otp: 'short-hash',
+      withdrawal_otp_exp: new Date(Date.now() + 60000),
+    });
+    await expect(repo.confirmDelivery('c1', '123456', ['o1'], 'mgr', 'ADMIN')).rejects.toThrow(
+      UnauthorizedException,
+    );
+
+    mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+      {
+        id: 'o-ok',
+        quantity: 1,
+        buy_groups: { node_id: 'n1', productos: { name: 'Yerba' }, nodos: { name: 'Centro' } },
+      },
+    ]);
+    mockPrisma.profiles.update.mockResolvedValue({ id: 'c-ok' });
+    const gen = await repo.generateWithdrawalOtp('c-ok');
+    const hash = mockPrisma.profiles.update.mock.calls[mockPrisma.profiles.update.mock.calls.length - 1][0].data.withdrawal_otp;
+
+    mockPrisma.profiles.findUnique
+      .mockResolvedValueOnce({
+        id: 'c-ok',
+        email: 'ok@test.com',
+        withdrawal_otp: hash,
+        withdrawal_otp_exp: new Date(Date.now() + 60000),
+      })
+      .mockResolvedValueOnce({ default_node_id: null });
+    await expect(repo.confirmDelivery('c-ok', gen.otp, ['o-ok'], 'mgr-no-node', 'NODO')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({
+      id: 'c-ok',
+      email: 'ok@test.com',
+      withdrawal_otp: hash,
+      withdrawal_otp_exp: new Date(Date.now() + 60000),
+    });
+    const txFinal = {
+      group_orders: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: 'o-ok', group_id: 'grp-f', buy_groups: { productos: { name: 'Yerba' } } },
+          ])
+          .mockResolvedValueOnce([{ status: 'FINALIZED' }]),
+        updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+      },
+      profiles: {
+        updateMany: jest.fn().mockResolvedValueOnce({ count: 1 }),
+      },
+      buy_groups: {
+        update: jest.fn().mockResolvedValueOnce({ id: 'grp-f', status: 'FINALIZED' }),
+      },
+    };
+    mockPrisma.$transaction.mockImplementationOnce(async (cb: any) => cb(txFinal));
+
+    const confirmed = await repo.confirmDelivery('c-ok', gen.otp, ['o-ok'], 'admin-1', 'ADMIN');
+    expect(confirmed.success).toBe(true);
+    expect(txFinal.buy_groups.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'grp-f' },
+        data: expect.objectContaining({ status: 'FINALIZED' }),
+      }),
+    );
+    expect(mockEvents.emit).toHaveBeenCalledWith('buyGroup.retrieved', {
+      email: 'ok@test.com',
+      groupName: 'Yerba',
+    });
   });
 });

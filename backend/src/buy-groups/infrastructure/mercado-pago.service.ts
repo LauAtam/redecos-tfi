@@ -7,6 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 
 const MP_TIMEOUT_MS = 15000;
+const OFFICIAL_MP_API_BASE_URL = 'https://api.mercadopago.com';
+const ALLOWED_LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
 @Injectable()
 export class MercadoPagoService {
@@ -14,15 +16,52 @@ export class MercadoPagoService {
   private readonly accessToken: string;
   private readonly isProduction: boolean;
   private readonly bypassPayments: boolean;
+  private readonly apiBaseUrl: string;
 
   constructor(private readonly config: ConfigService) {
+    const nodeEnv = (this.config.get<string>('NODE_ENV') || '').trim().toLowerCase();
     this.accessToken = (this.config.get<string>('MERCADO_PAGO_ACCESS_TOKEN') || '').trim();
-    this.isProduction = this.config.get<string>('NODE_ENV') === 'production';
+    this.isProduction = nodeEnv === 'production';
     this.bypassPayments = this.config.get<string>('BYPASS_PAYMENTS') === 'true';
+    this.apiBaseUrl = this.resolveApiBaseUrl(nodeEnv);
 
     this.logger.log(
       `MercadoPagoService inicializado | Producción: ${this.isProduction} | Credencial configurada: ${Boolean(this.accessToken && !this.accessToken.startsWith('MOCK_'))} | Bypass: ${this.bypassPayments}`,
     );
+  }
+
+  private resolveApiBaseUrl(nodeEnv: string): string {
+    if (nodeEnv !== 'test') {
+      return OFFICIAL_MP_API_BASE_URL;
+    }
+
+    const rawBaseUrl = (this.config.get<string>('MERCADO_PAGO_API_BASE_URL') || '').trim();
+    if (!rawBaseUrl) {
+      return OFFICIAL_MP_API_BASE_URL;
+    }
+
+    try {
+      const parsed = new URL(rawBaseUrl);
+      const isAllowedProtocol = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      const isLoopbackHost = ALLOWED_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+      if (
+        isAllowedProtocol &&
+        isLoopbackHost &&
+        !parsed.username &&
+        !parsed.password &&
+        !parsed.search &&
+        !parsed.hash
+      ) {
+        return parsed.href.replace(/\/+$/, '');
+      }
+    } catch {
+      // Fall through to official endpoint when override URL is invalid.
+    }
+
+    this.logger.warn(
+      'Ignorando MERCADO_PAGO_API_BASE_URL inválido o no loopback; usando endpoint oficial de Mercado Pago.',
+    );
+    return OFFICIAL_MP_API_BASE_URL;
   }
 
   private assertNotFailingOpenInProduction(): boolean {
@@ -117,7 +156,7 @@ export class MercadoPagoService {
 
     try {
       const response = await fetch(
-        `https://api.mercadopago.com/v1/orders/${encodeURIComponent(orderId)}/${action}`,
+        `${this.apiBaseUrl}/v1/orders/${encodeURIComponent(orderId)}/${action}`,
         {
           method: 'POST',
           headers: {
@@ -196,7 +235,7 @@ export class MercadoPagoService {
         `Enviando orden a MP (/v1/orders) | Monto: $${formattedAmount} | Método: ${paymentMethodId} (${paymentType}) | IdempotencyKey: ${effectiveIdempotencyKey}`,
       );
 
-      const response = await fetch('https://api.mercadopago.com/v1/orders', {
+      const response = await fetch(`${this.apiBaseUrl}/v1/orders`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
@@ -247,7 +286,7 @@ export class MercadoPagoService {
 
     try {
       const response = await fetch(
-        `https://api.mercadopago.com/v1/orders/${encodeURIComponent(orderId)}`,
+        `${this.apiBaseUrl}/v1/orders/${encodeURIComponent(orderId)}`,
         {
           method: 'GET',
           headers: {
@@ -276,7 +315,7 @@ export class MercadoPagoService {
 
     try {
       const searchResponse = await fetch(
-        `https://api.mercadopago.com/v1/customers/search?email=${encodeURIComponent(email)}`,
+        `${this.apiBaseUrl}/v1/customers/search?email=${encodeURIComponent(email)}`,
         {
           method: 'GET',
           headers: {
@@ -296,7 +335,7 @@ export class MercadoPagoService {
       }
 
       this.logger.log('Creando nuevo cliente en Mercado Pago.');
-      const createResponse = await fetch('https://api.mercadopago.com/v1/customers', {
+      const createResponse = await fetch(`${this.apiBaseUrl}/v1/customers`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
@@ -338,7 +377,9 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(`https://api.mercadopago.com/v1/customers/${customerId}/cards`, {
+      const response = await fetch(
+        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards`,
+        {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
@@ -383,7 +424,7 @@ export class MercadoPagoService {
 
     try {
       const response = await fetch(
-        `https://api.mercadopago.com/v1/customers/${customerId}/cards/${cardId}`,
+        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards/${encodeURIComponent(cardId)}`,
         {
           method: 'DELETE',
           headers: {

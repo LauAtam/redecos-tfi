@@ -5,6 +5,8 @@ import { AUTH_PROVIDER, AuthProvider, AuthUser } from '../ports/auth-provider.po
 import { SupabaseAuthAdapter } from '../adapters/supabase-auth.adapter';
 import { apiFetch } from '../utils/api-client.util';
 
+const RESERVED_SUPABASE_ROLES = new Set(['AUTHENTICATED', 'ANON', 'SERVICE_ROLE']);
+
 @Injectable({
   providedIn: 'root',
 })
@@ -40,10 +42,14 @@ export class AuthService implements OnDestroy {
         const baseProfile = this.mapUserToProfile(session.user, session.access_token);
         this.currentUserSubject.next(baseProfile);
         this.currentUserSignal.set(baseProfile);
-        this.lastFetchedProfileId = session.user.id;
+        const targetUserId = session.user.id;
+        this.lastFetchedProfileId = targetUserId;
 
-        this.getUserProfile(session.user.id)
+        this.getUserProfile(targetUserId)
           .then(({ user: dbProfile, error }) => {
+            if (this.lastFetchedProfileId !== targetUserId) {
+              return;
+            }
             if (dbProfile && !error) {
               const authoritativeRole = String(
                 dbProfile.role || baseProfile.role || 'CLIENTE',
@@ -62,6 +68,9 @@ export class AuthService implements OnDestroy {
             this.authInitializedSubject.next(true);
           })
           .catch((e) => {
+            if (this.lastFetchedProfileId !== targetUserId) {
+              return;
+            }
             console.error('Excepción al cargar perfil en inicialización de sesión:', e);
             this.authInitialized.set(true);
             this.authInitializedSubject.next(true);
@@ -88,10 +97,16 @@ export class AuthService implements OnDestroy {
     try {
       const payloadBase64 = token.split('.')[1];
       const decoded = JSON.parse(atob(payloadBase64.replace(/-/g, '+').replace(/_/g, '/')));
-      const rawRole = decoded.app_metadata?.role ?? decoded.role;
-      return typeof rawRole === 'string' && rawRole.trim()
-        ? rawRole.trim().toUpperCase()
-        : 'CLIENTE';
+      const appRole = decoded.app_metadata?.role;
+      if (typeof appRole === 'string' && appRole.trim()) {
+        return appRole.trim().toUpperCase();
+      }
+      const fallbackRole = decoded.role;
+      if (typeof fallbackRole === 'string' && fallbackRole.trim()) {
+        const normalized = fallbackRole.trim().toUpperCase();
+        return RESERVED_SUPABASE_ROLES.has(normalized) ? 'CLIENTE' : normalized;
+      }
+      return 'CLIENTE';
     } catch {
       return 'CLIENTE';
     }
@@ -138,6 +153,20 @@ export class AuthService implements OnDestroy {
         originalError: error,
       };
     }
+    if (errorCode === 'otp_expired' || (status === 403 && /expired|invalid|token/i.test(errorMessage))) {
+      return {
+        code: 'auth/otp-expired',
+        message: 'El código de verificación es inválido o expiró. Solicitá uno nuevo.',
+        originalError: error,
+      };
+    }
+    if (errorCode === 'over_query_limit' || errorCode === 'over_email_send_rate_limit') {
+      return {
+        code: 'auth/too-many-requests',
+        message: 'Se ha excedido el límite de solicitudes. Intente más tarde.',
+        originalError: error,
+      };
+    }
 
     switch (status) {
       case 400:
@@ -152,13 +181,13 @@ export class AuthService implements OnDestroy {
           message = 'La solicitud es inválida. Revisa los datos ingresados.';
         }
         break;
+      case 403:
+        code = 'auth/forbidden';
+        message = 'El código es inválido o no tenés permiso para realizar esta acción.';
+        break;
       case 422:
         code = 'auth/invalid-data';
         message = 'Los datos proporcionados no son válidos.';
-        break;
-      case 'over_query_limit':
-        code = 'auth/too-many-requests';
-        message = 'Se ha excedido el límite de solicitudes. Intente más tarde.';
         break;
       case 429:
         code = 'auth/too-many-requests';
@@ -187,6 +216,17 @@ export class AuthService implements OnDestroy {
 
       if (error) {
         return { user: null, error: this.mapError(error) };
+      }
+
+      if (Array.isArray(user?.identities) && user.identities.length === 0) {
+        return {
+          user: null,
+          error: {
+            code: 'auth/user-already-exists',
+            message:
+              'El correo electrónico ya se encuentra registrado. Iniciá sesión o probá con otro correo.',
+          },
+        };
       }
 
       const profile: Profile = {
@@ -325,7 +365,7 @@ export class AuthService implements OnDestroy {
     try {
       const { user, session, error } = await this.authProvider.verifyOtp({
         email,
-        token,
+        token: token.trim(),
         type: 'signup',
       });
 
@@ -333,12 +373,37 @@ export class AuthService implements OnDestroy {
         return { user: null, error: this.mapError(error) };
       }
 
-      if (user) {
-        const profile = this.mapUserToProfile(user, session?.access_token);
+      if (user && session?.access_token) {
+        const baseProfile = this.mapUserToProfile(user, session.access_token);
         this.lastFetchedProfileId = user.id;
-        this.currentUserSubject.next(profile);
-        this.currentUserSignal.set(profile);
-        return { user: profile, error: null };
+        this.currentUserSubject.next(baseProfile);
+        this.currentUserSignal.set(baseProfile);
+        this.authInitialized.set(true);
+        this.authInitializedSubject.next(true);
+
+        const { user: dbProfile, error: profileErr } = await this.getUserProfile(user.id);
+        if (dbProfile && !profileErr && this.lastFetchedProfileId === user.id) {
+          const merged: Profile = {
+            ...baseProfile,
+            ...dbProfile,
+            role: String(dbProfile.role || baseProfile.role || 'CLIENTE').toUpperCase(),
+          };
+          this.currentUserSubject.next(merged);
+          this.currentUserSignal.set(merged);
+          return { user: merged, error: null };
+        }
+
+        return { user: baseProfile, error: null };
+      }
+
+      if (user) {
+        return {
+          user: null,
+          error: {
+            code: 'auth/no-session',
+            message: 'No se pudo iniciar la sesión tras verificar el código. Intentá iniciar sesión.',
+          },
+        };
       }
 
       return {
@@ -351,6 +416,29 @@ export class AuthService implements OnDestroy {
         error: {
           code: 'auth/unexpected',
           message: 'Error al verificar el código.',
+          originalError: err,
+        },
+      };
+    }
+  }
+
+  async resendOtp(email: string): Promise<{ error: AppError | null }> {
+    try {
+      const { error } = await this.authProvider.resendOtp({
+        email,
+        type: 'signup',
+      });
+
+      if (error) {
+        return { error: this.mapError(error) };
+      }
+
+      return { error: null };
+    } catch (err) {
+      return {
+        error: {
+          code: 'auth/unexpected',
+          message: 'Ocurrió un error inesperado al reenviar el código.',
           originalError: err,
         },
       };

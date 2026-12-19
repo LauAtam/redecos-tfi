@@ -55,7 +55,9 @@ export class RegisterPage {
   showPassword = false;
   showConfirmPassword = false;
   isLoading = false;
+  isResending = false;
   errorMessage: string | null = null;
+  resendMessage: string | null = null;
   registeredEmail: string = '';
 
   private fb = inject(FormBuilder);
@@ -84,7 +86,7 @@ export class RegisterPage {
     );
 
     this.otpForm = this.fb.group({
-      token: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]]
+      token: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]]
     });
   }
 
@@ -128,6 +130,7 @@ export class RegisterPage {
 
     this.isLoading = true;
     this.errorMessage = null;
+    this.resendMessage = null;
 
     const { firstName, lastName, email, password } = this.registerForm.value;
     this.registeredEmail = email;
@@ -150,12 +153,17 @@ export class RegisterPage {
   }
 
   async onVerifyOtp() {
-    if (this.otpForm.invalid) return;
+    if (this.isLoading || this.isResending) return;
+    if (this.otpForm.invalid) {
+      this.otpForm.markAllAsTouched();
+      return;
+    }
 
     this.isLoading = true;
     this.errorMessage = null;
+    this.resendMessage = null;
 
-    const { token } = this.otpForm.value;
+    const token = String(this.otpForm.value.token || '').trim();
     const { user, error } = await this.appFacadeService.verifyOtp(this.registeredEmail, token);
 
     this.isLoading = false;
@@ -164,6 +172,32 @@ export class RegisterPage {
       this.errorMessage = error.message;
     } else {
       this.router.navigate(['/cliente/home']);
+    }
+  }
+
+  backToForm() {
+    this.step = 'form';
+    this.errorMessage = null;
+    this.resendMessage = null;
+    this.otpForm.reset();
+  }
+
+  async onResendOtp() {
+    if (!this.registeredEmail || this.isResending) return;
+
+    this.isResending = true;
+    this.errorMessage = null;
+    this.resendMessage = null;
+
+    const { error } = await this.appFacadeService.resendOtp(this.registeredEmail);
+
+    this.isResending = false;
+
+    if (error) {
+      this.errorMessage = error.message;
+    } else {
+      this.resendMessage =
+        'Te reenviamos el código. Si no llega en unos minutos, revisá la carpeta de spam o correo no deseado.';
     }
   }
 

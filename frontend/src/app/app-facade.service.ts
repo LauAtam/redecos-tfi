@@ -56,6 +56,10 @@ export class AppFacadeService {
     return this.authService.verifyOtp(email, token);
   }
 
+  resendOtp(email: string) {
+    return this.authService.resendOtp(email);
+  }
+
   // Delegación de Nodos
   getNodos() {
     return this.nodeService.getNodos();

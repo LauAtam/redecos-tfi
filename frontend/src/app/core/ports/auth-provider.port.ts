@@ -11,6 +11,7 @@ export type AuthStateChangeEvent =
 export interface AuthUser {
   id: string;
   email?: string;
+  identities?: unknown[];
   app_metadata?: Record<string, any>;
   user_metadata?: Record<string, any>;
 }
@@ -53,6 +54,11 @@ export interface AuthProvider {
     token: string;
     type: 'signup' | 'recovery' | 'email';
   }): Promise<AuthProviderResult>;
+
+  resendOtp(params: {
+    email: string;
+    type: 'signup';
+  }): Promise<{ error: AuthProviderError | null }>;
 
   signOut(): Promise<void>;
 

@@ -6,19 +6,27 @@ import { BehaviorSubject, of } from 'rxjs';
 import { HomePage } from './home.page';
 import { AppFacadeService } from '../app-facade.service';
 
+const getMockProfile = (overrides: Record<string, any> = {}) => ({
+  id: 'user-123',
+  email: 'vecino@redeco.test',
+  first_name: 'Ana',
+  last_name: 'Gómez',
+  role: 'CLIENTE',
+  default_node_id: 'node-1',
+  ...overrides,
+});
+
 describe('HomePage', () => {
   let component: HomePage;
   let fixture: ComponentFixture<HomePage>;
   let mockAppFacadeService: any;
   let mockRouter: any;
   let currentUserSubject: BehaviorSubject<any>;
+  let queryParamsSubject: BehaviorSubject<Record<string, any>>;
 
   beforeEach(async () => {
-    currentUserSubject = new BehaviorSubject<any>({
-      id: 'user-123',
-      role: 'CLIENTE',
-      default_node_id: 'node-1',
-    });
+    currentUserSubject = new BehaviorSubject<any>(getMockProfile());
+    queryParamsSubject = new BehaviorSubject<Record<string, any>>({});
 
     mockRouter = {
       navigate: jasmine.createSpy('navigate'),
@@ -29,31 +37,19 @@ describe('HomePage', () => {
 
     mockAppFacadeService = {
       currentUser$: currentUserSubject.asObservable(),
-      currentUser: signal({ id: 'user-123', role: 'CLIENTE', default_node_id: 'node-1' }),
+      currentUser: signal(getMockProfile()),
       userRole: signal('CLIENTE'),
-      currentUserValue: { id: 'user-123', role: 'CLIENTE', default_node_id: 'node-1' },
-      getNodos: jasmine.createSpy('getNodos').and.returnValue(
-        Promise.resolve({
-          data: [{ id: 'node-1', name: 'Nodo Central', address: 'Av Colon 100', manager_name: 'Juan' }],
-          error: null,
-        }),
-      ),
-      getCategorias: jasmine.createSpy('getCategorias').and.returnValue(
-        Promise.resolve({ data: [], error: null }),
-      ),
-      getProductos: jasmine.createSpy('getProductos').and.returnValue(
-        Promise.resolve({ data: [], error: null }),
-      ),
-      getActiveBuyGroups: jasmine.createSpy('getActiveBuyGroups').and.returnValue(
-        Promise.resolve({ data: [], error: null }),
-      ),
-      listSavedCards: jasmine.createSpy('listSavedCards').and.returnValue(
-        Promise.resolve({ data: [], error: null }),
-      ),
-      getClientSavingsStats: jasmine.createSpy('getClientSavingsStats').and.returnValue(
-        Promise.resolve({ data: null, error: null }),
-      ),
-      logout: jasmine.createSpy('logout').and.returnValue(Promise.resolve()),
+      currentUserValue: getMockProfile(),
+      getNodos: jasmine.createSpy('getNodos').and.resolveTo({
+        data: [{ id: 'node-1', name: 'Nodo Central', address: 'Av Colon 100', manager_name: 'Juan' }],
+        error: null,
+      }),
+      getCategorias: jasmine.createSpy('getCategorias').and.resolveTo({ data: [], error: null }),
+      getProductos: jasmine.createSpy('getProductos').and.resolveTo({ data: [], error: null }),
+      getActiveBuyGroups: jasmine.createSpy('getActiveBuyGroups').and.resolveTo({ data: [], error: null }),
+      listSavedCards: jasmine.createSpy('listSavedCards').and.resolveTo({ data: [], error: null }),
+      getClientSavingsStats: jasmine.createSpy('getClientSavingsStats').and.resolveTo({ data: null, error: null }),
+      logout: jasmine.createSpy('logout').and.resolveTo(),
     };
 
     await TestBed.configureTestingModule({
@@ -61,7 +57,7 @@ describe('HomePage', () => {
       providers: [
         { provide: AppFacadeService, useValue: mockAppFacadeService },
         { provide: Router, useValue: mockRouter },
-        { provide: ActivatedRoute, useValue: { queryParams: of({}), snapshot: {} } },
+        { provide: ActivatedRoute, useValue: { queryParams: queryParamsSubject.asObservable(), snapshot: {} } },
         {
           provide: NavController,
           useValue: {
@@ -77,15 +73,60 @@ describe('HomePage', () => {
     fixture.detectChanges();
   });
 
-  it('should create', () => {
+  it('should create and resolve active node and user name from profile', fakeAsync(() => {
+    tick();
     expect(component).toBeTruthy();
+    expect(mockAppFacadeService.getNodos).toHaveBeenCalled();
+    expect(component.activeNode?.name).toBe('Nodo Central');
+    expect(component.userName).toBe('Ana Gómez');
+    expect(component.userEmail).toBe('vecino@redeco.test');
+  }));
+
+  it('should handle profiles without default node, blank names, and null user emission', fakeAsync(() => {
+    tick();
+    currentUserSubject.next(getMockProfile({ first_name: '', last_name: '', default_node_id: undefined }));
+    tick();
+    expect(component.userName).toBe('Usuario');
+    expect(component.activeNode).toBeNull();
+    expect(component.isLoadingNode).toBeFalse();
+
+    currentUserSubject.next(null);
+    tick();
+    expect(component.userName).toBe('');
+    expect(component.userEmail).toBe('');
+    expect(component.activeNode).toBeNull();
+  }));
+
+  it('should sync currentTab from valid queryParams and ignore invalid values', () => {
+    queryParamsSubject.next({ tab: 'groups' });
+    expect(component.currentTab()).toBe('groups');
+
+    queryParamsSubject.next({ tab: 'config' });
+    expect(component.currentTab()).toBe('config');
+
+    queryParamsSubject.next({ tab: 'unknown' });
+    expect(component.currentTab()).toBe('config');
+
+    component.setTab('products');
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParams: { tab: 'products' }, queryParamsHandling: 'merge' }),
+    );
   });
 
-  it('should resolve active node from default_node_id', fakeAsync(() => {
+  it('should set activeNode null when node id is missing and preserve null on error', fakeAsync(() => {
     tick();
-    expect(mockAppFacadeService.getNodos).toHaveBeenCalled();
-    expect(component.activeNode).toBeDefined();
-    expect(component.activeNode!.name).toBe('Nodo Central');
+    component.loadActiveNode('missing-id');
+    tick();
+    expect(component.activeNode).toBeNull();
+
+    mockAppFacadeService.getNodos.and.resolveTo({
+      data: null,
+      error: { code: 'api/500', message: 'error' },
+    });
+    component.loadActiveNode('node-1');
+    tick();
+    expect(component.isLoadingNode).toBeFalse();
   }));
 
   it('should logout and redirect to login', fakeAsync(() => {
