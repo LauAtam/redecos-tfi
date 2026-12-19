@@ -80,6 +80,15 @@ function assertSafeLocalDatabaseUrl(...urls: Array<string | undefined>): void {
         `HARD SAFETY STOP: Integration tests must only run against a loopback database host (got "${parsed.hostname}").`,
       );
     }
+
+    for (const [rawKey] of parsed.searchParams.entries()) {
+      const normalizedKey = rawKey.toLowerCase();
+      if (normalizedKey === 'host' || normalizedKey === 'hostaddr') {
+        throw new Error(
+          `HARD SAFETY STOP: Integration test database URL must not specify "${rawKey}" query parameter override.`,
+        );
+      }
+    }
   }
 }
 
@@ -891,6 +900,10 @@ describe('Supabase PostgreSQL 17 Integration (E2E)', () => {
           'postgresql://postgres:secret@prod.rds.amazonaws.com:5432/postgres',
           'not-a-valid-url',
           'http://127.0.0.1:5432/postgres',
+          'postgresql://postgres:secret@127.0.0.1:5439/postgres?host=db.example.supabase.co',
+          'postgresql://postgres:secret@127.0.0.1:5439/postgres?%68ost=db.example.supabase.co',
+          'postgresql://postgres:secret@localhost:5439/postgres?host=/cloudsql/project:region:instance',
+          'postgresql://postgres:secret@127.0.0.1:5439/postgres?hostaddr=8.8.8.8',
         ];
         for (const url of rejectedUrls) {
           expect(() => assertSafeLocalDatabaseUrl(url)).toThrow(/HARD SAFETY STOP/i);
