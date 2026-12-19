@@ -121,6 +121,62 @@ describe('SupabaseAuthAdapter', () => {
 
       expect(result).toEqual({ user: null, session: null, error: null });
     });
+
+    it('should preserve top-level GoTrue user with empty identities on repeated signup', async () => {
+      (window.fetch as jasmine.Spy).and.callFake(async () =>
+        new Response(
+          JSON.stringify({
+            id: 'fake-uuid-1',
+            aud: 'authenticated',
+            email: 'dup@redeco.test',
+            identities: [],
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+      const result = await adapter.signUp({
+        email: 'dup@redeco.test',
+        password: 'Password123!',
+      });
+
+      expect(result.error).toBeNull();
+      expect(result.session).toBeNull();
+      expect(result.user?.id).toBe('fake-uuid-1');
+      expect(result.user?.identities).toEqual([]);
+    });
+
+    it('should preserve top-level GoTrue user with identities on new signup', async () => {
+      (window.fetch as jasmine.Spy).and.callFake(async () =>
+        new Response(
+          JSON.stringify({
+            id: 'new-uuid-1',
+            aud: 'authenticated',
+            email: 'new@redeco.test',
+            identities: [{ id: 'ident-1', provider: 'email' }],
+            created_at: '2026-01-01T00:00:00Z',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      );
+
+      const result = await adapter.signUp({
+        email: 'new@redeco.test',
+        password: 'Password123!',
+      });
+
+      expect(result.error).toBeNull();
+      expect(result.session).toBeNull();
+      expect(result.user?.id).toBe('new-uuid-1');
+      expect(result.user?.identities?.length).toBe(1);
+    });
   });
 
   describe('signInWithPassword', () => {

@@ -298,18 +298,15 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
       expect(res.error?.code).toBe('auth/user-already-exists');
     });
 
-    it('should return fallback profile when user is null without error', async () => {
+    it('should fail closed with auth/unexpected when signUp returns null user without error', async () => {
       const service = TestBed.inject(AuthService);
       mockProvider.signUp.and.resolveTo({ user: null, session: null, error: null });
 
       const res = await service.register('anon@example.com', 'Secret123!', 'Luz', 'Diaz');
-      expect(res.error).toBeNull();
-      expect(res.user).toEqual({
-        id: '',
-        email: 'anon@example.com',
-        first_name: 'Luz',
-        last_name: 'Diaz',
-        role: 'CLIENTE',
+      expect(res.user).toBeNull();
+      expect(res.error).toEqual({
+        code: 'auth/unexpected',
+        message: 'No se pudo completar el registro. Intentá nuevamente en unos momentos.',
       });
     });
 
