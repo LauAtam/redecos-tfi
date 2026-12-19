@@ -80,5 +80,42 @@ describe('AppController', () => {
       expect(stats.totalSales).toBe(200);
       expect(stats.totalSavings).toBe(0);
     });
+
+    it('should aggregate buy_groups statusCounts and sort node ranking descending', async () => {
+      mockPrisma.group_orders.findMany.mockResolvedValueOnce([
+        {
+          quantity: 1,
+          unit_price: 100,
+          created_at: new Date(),
+          buy_groups: {
+            productos: { retail_price: 150 },
+            nodos: { id: 'n1', name: 'Nodo A' },
+          },
+        },
+        {
+          quantity: 3,
+          unit_price: 100,
+          created_at: new Date(),
+          buy_groups: {
+            productos: { retail_price: 120 },
+            nodos: { id: 'n2', name: 'Nodo B' },
+          },
+        },
+      ]);
+      mockPrisma.buy_groups.findMany.mockResolvedValueOnce([
+        { status: 'OPEN' },
+        { status: 'COMPLETED' },
+        { status: 'FINALIZED' },
+        { status: 'CANCELLED' },
+        { status: 'UNKNOWN' },
+      ]);
+
+      const stats = await appController.getAdminDashboardStats();
+
+      expect(stats.totalSales).toBe(400);
+      expect(stats.totalSavings).toBe(110);
+      expect(stats.charts.nodeRanking.labels).toEqual(['Nodo B', 'Nodo A']);
+      expect(stats.charts.consolidationSuccess.data).toEqual([1, 2, 1]);
+    });
   });
 });

@@ -54,4 +54,58 @@ describe('NotificationsService & Templates', () => {
       expect(html).not.toMatch(/redecos/i);
     }
   });
+
+  it('should cover shipped, readyForPickup, retrieved, cancelled, empty recipients, ethereal preview, and errors', async () => {
+    const prevEnv = { ...process.env };
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.MAIL_HOST;
+      process.env.MAIL_PORT = '465';
+      process.env.MAIL_USER = 'smtp-user';
+      process.env.MAIL_PASS = 'smtp-pass';
+
+      const prodService = new NotificationsService();
+      await prodService.handleBuyGroupShippedEvent({
+        emails: ['a@example.com'],
+        groupName: 'Harina',
+      });
+      expect(sendMailMock).toHaveBeenCalledTimes(1);
+
+      process.env.NODE_ENV = 'test';
+      process.env.MAIL_HOST = 'smtp.ethereal.email';
+      (nodemailer.getTestMessageUrl as jest.Mock).mockReturnValue('https://ethereal.test/msg-1');
+
+      await service.handleBuyGroupReadyForPickupEvent({
+        emails: ['b@example.com'],
+        groupName: 'Arroz',
+      });
+      await service.handleBuyGroupRetrievedEvent({
+        email: 'solo@example.com',
+        groupName: 'Arroz',
+      });
+      expect(sendMailMock.mock.calls[2][0].to).toBe('solo@example.com');
+
+      await service.handleBuyGroupRetrievedEvent({
+        groupName: 'Sin Destinatarios',
+      });
+      await service.handleBuyGroupCancelledEvent({
+        emails: ['   '],
+        groupName: 'Sin Emails',
+      });
+      await service.handleBuyGroupCancelledEvent({
+        emails: ['c@example.com'],
+        groupName: 'Fideos',
+      });
+
+      sendMailMock.mockRejectedValueOnce(new Error('SMTP timeout'));
+      await expect(
+        service.handleBuyGroupShippedEvent({
+          emails: ['err@example.com'],
+          groupName: 'Aceite',
+        }),
+      ).resolves.toBeUndefined();
+    } finally {
+      process.env = prevEnv;
+    }
+  });
 });

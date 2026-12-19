@@ -57,4 +57,43 @@ describe('MercadoPagoErrorMapper', () => {
       /email del comprador no está autorizado/i,
     );
   });
+
+  it('should handle non-object inputs, order error codes, technical messages, and fallbacks', () => {
+    expect(MercadoPagoErrorMapper.map(null).message).toMatch(/error inesperado/i);
+    expect(MercadoPagoErrorMapper.map('raw-string').message).toMatch(/error inesperado/i);
+
+    expect(
+      MercadoPagoErrorMapper.map({
+        errors: [{ code: 'invalid_token', message: 'bad token' }],
+      }).message,
+    ).toMatch(/token de la tarjeta expiró/i);
+
+    expect(
+      MercadoPagoErrorMapper.map({
+        message: 'payment method response is empty',
+      }).message,
+    ).toMatch(/tarjeta ingresada no es válida/i);
+
+    expect(
+      MercadoPagoErrorMapper.map({
+        message: 'customer not found',
+      }).message,
+    ).toMatch(/cliente de Mercado Pago/i);
+
+    expect(
+      MercadoPagoErrorMapper.map({
+        message: 'Payer email forbidden',
+      }).message,
+    ).toMatch(/email del comprador no está autorizado/i);
+
+    expect(
+      MercadoPagoErrorMapper.map({
+        message: 'Custom MP failure',
+      }).message,
+    ).toBe('Custom MP failure');
+
+    expect(MercadoPagoErrorMapper.map({}).message).toMatch(
+      /No se pudo procesar la transacción/i,
+    );
+  });
 });

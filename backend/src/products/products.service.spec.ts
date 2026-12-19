@@ -152,5 +152,46 @@ describe('ProductsService', () => {
         },
       ]);
     });
+
+    it('should validate image_url on update, delegate remove, and handle quoted CSV edge cases', async () => {
+      mockProductsRepository.update.mockResolvedValueOnce({ id: '1', image_url: 'https://cdn.example.com/u.jpg' });
+      await service.update('1', { image_url: ' https://cdn.example.com/u.jpg ' });
+      expect(mockProductsRepository.update).toHaveBeenCalledWith('1', {
+        image_url: 'https://cdn.example.com/u.jpg',
+      });
+
+      mockProductsRepository.update.mockResolvedValueOnce({ id: '1', name: 'Renamed' });
+      await service.update('1', { name: 'Renamed' });
+
+      mockProductsRepository.remove.mockResolvedValueOnce({ deleted: true });
+      await expect(service.remove('1')).resolves.toEqual({ deleted: true });
+
+      const quotedBuf = Buffer.from(
+        '\uFEFFCategoria,Nombre_Producto,Descripcion,Precio_Mayorista,Tamano_Bulto,Precio_Minorista,Stock\r\nAlmacen,"Yerba ""Suave""",Pack x10,2000,10,2500,4\r\n\r\n',
+        'utf-8',
+      );
+      mockProductsRepository.bulkUpsert.mockResolvedValueOnce({ importedCount: 1, categoriesCreated: 1 });
+      await service.importFromCsv(quotedBuf);
+      expect(mockProductsRepository.bulkUpsert).toHaveBeenLastCalledWith([
+        expect.objectContaining({ name: 'Yerba "Suave"', description: 'Pack x10' }),
+      ]);
+
+      await expect(service.importFromCsv(Buffer.from(''))).rejects.toThrow(BadRequestException);
+      await expect(
+        service.importFromCsv(
+          Buffer.from('Nombre_Producto,Precio_Mayorista,Tamano_Bulto\nYerba,100,0\n'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.importFromCsv(
+          Buffer.from('Nombre_Producto,Precio_Mayorista,Tamano_Bulto,Precio_Minorista\nYerba,100,2,-5\n'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.importFromCsv(
+          Buffer.from('Nombre_Producto,Precio_Mayorista,Tamano_Bulto\n,100,2\n'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

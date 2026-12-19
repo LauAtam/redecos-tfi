@@ -22,6 +22,8 @@ describe('BuyGroupsController', () => {
       getCoordinatorNodeId: jest.fn(),
       getGroupNodeId: jest.fn(),
       updateStatus: jest.fn(),
+      findFiltered: jest.fn(),
+      consolidateGroups: jest.fn(),
     };
     mockCronService = {
       handleExpiration: jest.fn().mockResolvedValue(undefined),
@@ -142,6 +144,99 @@ describe('BuyGroupsController', () => {
       await expect(controller.triggerExpiration(undefined, 'Bearer client-jwt')).rejects.toThrow(
         ForbiddenException,
       );
+
+      mockTokenVerifier.verify.mockRejectedValueOnce(new Error('expired'));
+      await expect(controller.triggerExpiration(undefined, 'Bearer bad-jwt')).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      await expect(controller.triggerExpiration(undefined, 'Bearer   ')).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      await expect(controller.triggerExpiration(undefined, undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('getFilteredGroups, updateStatus, and consolidateGroups', () => {
+    it('filters groups for ADMIN and scopes NODO to assigned node', async () => {
+      mockBuyGroupsService.findFiltered.mockResolvedValueOnce([{ id: 'g1' }]);
+      await controller.getFilteredGroups({ user: { id: 'a1', role: 'ADMIN' } }, 'OPEN', 'n1', 'p1');
+      expect(mockBuyGroupsService.findFiltered).toHaveBeenCalledWith({
+        status: 'OPEN',
+        nodeId: 'n1',
+        productId: 'p1',
+      });
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce(null);
+      await expect(
+        controller.getFilteredGroups({ user: { id: 'c1', role: 'NODO' } }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.findFiltered.mockResolvedValueOnce([]);
+      await controller.getFilteredGroups({ user: { id: 'c1', role: 'NODO' } }, 'COMPLETED', 'n-other');
+      expect(mockBuyGroupsService.findFiltered).toHaveBeenLastCalledWith({
+        status: 'COMPLETED',
+        nodeId: 'n-coord',
+        productId: undefined,
+      });
+    });
+
+    it('enforces node ownership and allowed transitions on updateStatus', async () => {
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce(null);
+      await expect(
+        controller.updateStatus({ user: { id: 'c1', role: 'NODO' } }, 'g1', {
+          status: 'READY_FOR_PICKUP' as any,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.getGroupNodeId.mockResolvedValueOnce(null);
+      await expect(
+        controller.updateStatus({ user: { id: 'c1', role: 'NODO' } }, 'g-missing', {
+          status: 'READY_FOR_PICKUP' as any,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.getGroupNodeId.mockResolvedValueOnce('n-other');
+      await expect(
+        controller.updateStatus({ user: { id: 'c1', role: 'NODO' } }, 'g-other', {
+          status: 'READY_FOR_PICKUP' as any,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.getGroupNodeId.mockResolvedValueOnce('n-coord');
+      await expect(
+        controller.updateStatus({ user: { id: 'c1', role: 'NODO' } }, 'g1', {
+          status: 'SHIPPED' as any,
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockBuyGroupsService.getCoordinatorNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.getGroupNodeId.mockResolvedValueOnce('n-coord');
+      mockBuyGroupsService.updateStatus.mockResolvedValueOnce({ id: 'g1', status: 'READY_FOR_PICKUP' });
+      await expect(
+        controller.updateStatus({ user: { id: 'c1', role: 'NODO' } }, 'g1', {
+          status: 'READY_FOR_PICKUP' as any,
+        }),
+      ).resolves.toEqual({ id: 'g1', status: 'READY_FOR_PICKUP' });
+    });
+
+    it('delegates consolidateGroups with user context', async () => {
+      mockBuyGroupsService.consolidateGroups.mockResolvedValueOnce({ consolidatedCount: 1 });
+      const res = await controller.consolidateGroups(
+        { user: { id: 'admin-1', role: 'ADMIN' } },
+        { nodeId: 'n1' },
+      );
+      expect(mockBuyGroupsService.consolidateGroups).toHaveBeenCalledWith('admin-1', 'ADMIN', {
+        nodeId: 'n1',
+      });
+      expect(res).toEqual({ consolidatedCount: 1 });
     });
   });
 });
