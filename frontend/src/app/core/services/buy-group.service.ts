@@ -27,6 +27,7 @@ export class BuyGroupService {
     nodeId: string;
     paymentToken: string;
     paymentMethodId: string;
+    paymentTypeId?: 'credit_card' | 'debit_card';
     cardholderEmail: string;
   }): Promise<{ data: GroupOrder | null; error: AppError | null }> {
     const token = await this.authService.getSessionToken();

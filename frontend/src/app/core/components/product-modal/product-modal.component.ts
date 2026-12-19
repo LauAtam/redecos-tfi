@@ -167,6 +167,7 @@ export class ProductModalComponent implements OnChanges {
 
     let paymentToken = '';
     let paymentMethodId = '';
+    let paymentTypeId: 'credit_card' | 'debit_card' | undefined;
 
     try {
       if (this.useSavedCard()) {
@@ -176,6 +177,10 @@ export class ProductModalComponent implements OnChanges {
         }
 
         paymentMethodId = savedCard.brand.toLowerCase();
+        paymentTypeId =
+          paymentMethodId.startsWith('deb') || paymentMethodId === 'maestro'
+            ? 'debit_card'
+            : 'credit_card';
         const cvvVal = this.cvv().trim();
 
         console.log('Tokenizando tarjeta guardada ID:', savedCard.card_id, 'via REST API');
@@ -216,6 +221,7 @@ export class ProductModalComponent implements OnChanges {
       nodeId: this.nodeId,
       paymentToken,
       paymentMethodId,
+      ...(paymentTypeId ? { paymentTypeId } : {}),
       cardholderEmail: this.appFacadeService.currentUserValue?.email || '',
     };
 

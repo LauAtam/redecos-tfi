@@ -44,6 +44,109 @@ export class MercadoPagoService {
     return response.json().catch(() => ({}));
   }
 
+  private resolveCardPaymentType(
+    paymentMethodId: string,
+    explicitType?: 'credit_card' | 'debit_card',
+  ): 'credit_card' | 'debit_card' {
+    if (explicitType === 'credit_card' || explicitType === 'debit_card') {
+      return explicitType;
+    }
+    const normalized = String(paymentMethodId || '').trim().toLowerCase();
+    return normalized.startsWith('deb') || normalized === 'maestro'
+      ? 'debit_card'
+      : 'credit_card';
+  }
+
+  private normalizeOrderStatus(payload: any): string | null {
+    const order = payload?.data ?? payload;
+    const status = String(order?.status || '').toLowerCase();
+    const statusDetail = String(
+      order?.status_detail || order?.transactions?.payments?.[0]?.status_detail || '',
+    ).toLowerCase();
+
+    if (status === 'processed' || status === 'approved') {
+      return 'approved';
+    }
+    if (status === 'authorized') {
+      return 'authorized';
+    }
+    if (status === 'action_required') {
+      return statusDetail === 'waiting_capture' ? 'authorized' : 'in_process';
+    }
+    if (
+      status === 'processing' ||
+      status === 'in_review' ||
+      status === 'created' ||
+      status === 'pending' ||
+      status === 'in_process'
+    ) {
+      return 'in_process';
+    }
+    if (status === 'canceled' || status === 'cancelled' || status === 'expired') {
+      return 'cancelled';
+    }
+    if (status === 'refunded') {
+      return 'refunded';
+    }
+    if (status === 'failed' || status === 'rejected') {
+      return 'rejected';
+    }
+    return null;
+  }
+
+  private hasOrderError(response: Response, data: any): boolean {
+    const orderData = data?.data ?? data;
+    return (
+      !response.ok ||
+      orderData?.status === 'failed' ||
+      (Array.isArray(data?.errors) && data.errors.length > 0)
+    );
+  }
+
+  private async postOrderAction(
+    orderId: string,
+    action: 'capture' | 'cancel' | 'refund',
+    idempotencyKey?: string,
+    actionLabel?: string,
+  ): Promise<boolean> {
+    const isMock = this.assertNotFailingOpenInProduction();
+    if (isMock || (!this.isProduction && orderId.includes('mock'))) {
+      this.logger.log(`Ejecutando acción simulada (${action}) sobre orden: ${orderId}`);
+      return true;
+    }
+
+    try {
+      const response = await fetch(
+        `https://api.mercadopago.com/v1/orders/${encodeURIComponent(orderId)}/${action}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': idempotencyKey || `${action}-${orderId}`,
+          },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+        },
+      );
+
+      const data = await this.parseJsonSafe(response);
+
+      if (this.hasOrderError(response, data)) {
+        const msg = data?.errors?.[0]?.message || data?.message || 'unknown';
+        this.logger.error(
+          `Error al ${actionLabel || action} orden ${orderId} (HTTP ${response.status}): ${msg}`,
+        );
+        return false;
+      }
+
+      this.logger.log(`Orden ${orderId} procesada con éxito (${action}).`);
+      return true;
+    } catch (error: any) {
+      this.logger.error(`Excepción en ${action} (${orderId}): ${error.message}`);
+      return false;
+    }
+  }
+
   async createPreauthorizedPayment(
     amount: number,
     token: string,
@@ -51,34 +154,49 @@ export class MercadoPagoService {
     paymentMethodId: string,
     customerId?: string,
     idempotencyKey?: string,
+    paymentTypeId?: 'credit_card' | 'debit_card',
+    externalReference?: string,
   ): Promise<{ id: string; status: string }> {
     if (this.assertNotFailingOpenInProduction()) {
-      this.logger.warn('Simulando pre-autorización de Mercado Pago (entorno no productivo).');
-      return { id: `mp_hold_mock_${crypto.randomUUID()}`, status: 'authorized' };
+      this.logger.warn('Simulando orden pre-autorizada en Mercado Pago (entorno no productivo).');
+      return { id: `mp_order_mock_${crypto.randomUUID()}`, status: 'authorized' };
     }
 
     try {
       const effectiveIdempotencyKey = idempotencyKey || crypto.randomUUID();
-      const payer: Record<string, any> = { email };
-      if (customerId) {
-        payer.id = customerId;
-      }
+      const paymentType = this.resolveCardPaymentType(paymentMethodId, paymentTypeId);
+      const formattedAmount = Number(amount).toFixed(2);
 
-      const requestBody = {
-        transaction_amount: amount,
-        token,
-        description: 'Redeco - Reserva de Compra Colectiva',
-        installments: 1,
-        payment_method_id: paymentMethodId,
-        payer,
-        capture: false,
+      const requestBody: Record<string, any> = {
+        type: 'online',
+        processing_mode: 'automatic',
+        external_reference: (externalReference || effectiveIdempotencyKey).slice(0, 64),
+        total_amount: formattedAmount,
+        payer: customerId ? { customer_id: customerId } : { email },
+        transactions: {
+          payments: [
+            {
+              amount: formattedAmount,
+              payment_method: {
+                id: paymentMethodId.toLowerCase(),
+                type: paymentType,
+                token,
+                installments: 1,
+              },
+            },
+          ],
+        },
       };
 
+      if (paymentType === 'credit_card') {
+        requestBody.capture_mode = 'manual';
+      }
+
       this.logger.log(
-        `Enviando pre-autorización a MP | Monto: $${amount} | Método: ${paymentMethodId} | IdempotencyKey: ${effectiveIdempotencyKey}`,
+        `Enviando orden a MP (/v1/orders) | Monto: $${formattedAmount} | Método: ${paymentMethodId} (${paymentType}) | IdempotencyKey: ${effectiveIdempotencyKey}`,
       );
 
-      const response = await fetch('https://api.mercadopago.com/v1/payments', {
+      const response = await fetch('https://api.mercadopago.com/v1/orders', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
@@ -90,143 +208,61 @@ export class MercadoPagoService {
       });
 
       const data = await this.parseJsonSafe(response);
+      const orderData = data?.data ?? data;
 
-      if (!response.ok) {
-        this.logger.error(`Error en Mercado Pago al pre-autorizar (HTTP ${response.status}).`);
-        const error = new Error(data.message || 'Error al comunicarse con Mercado Pago.');
+      if (this.hasOrderError(response, data)) {
+        this.logger.error(`Error en Mercado Pago al crear orden (HTTP ${response.status}).`);
+        const error = new Error(
+          data?.errors?.[0]?.message || data?.message || 'Error al comunicarse con Mercado Pago.',
+        );
         (error as any).raw = data;
         throw error;
       }
 
-      this.logger.log(`Pago pre-autorizado creado con éxito: ${data.id}`);
-      return { id: String(data.id), status: data.status };
+      const normalizedStatus = this.normalizeOrderStatus(orderData) || 'in_process';
+      this.logger.log(`Orden creada con éxito en MP: ${orderData.id} (estado: ${normalizedStatus})`);
+      return { id: String(orderData.id), status: normalizedStatus };
     } catch (error: any) {
       this.logger.error(`Excepción en createPreauthorizedPayment: ${error.message}`);
       throw error;
     }
   }
 
-  async capturePayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
-    const isMock = this.assertNotFailingOpenInProduction();
-    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
-      this.logger.log(`Capturando pago simulado: ${paymentId}`);
-      return true;
-    }
-
-    try {
-      const response = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey || `capture-${paymentId}`,
-        },
-        body: JSON.stringify({ capture: true }),
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const data = await this.parseJsonSafe(response);
-
-      if (!response.ok) {
-        this.logger.error(`Error al capturar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
-        return false;
-      }
-
-      this.logger.log(`Pago ${paymentId} capturado con éxito.`);
-      return true;
-    } catch (error: any) {
-      this.logger.error(`Excepción en capturePayment (${paymentId}): ${error.message}`);
-      return false;
-    }
+  async capturePayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
+    return this.postOrderAction(orderId, 'capture', idempotencyKey, 'capturar');
   }
 
-  async cancelPayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
-    const isMock = this.assertNotFailingOpenInProduction();
-    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
-      this.logger.log(`Cancelando pago simulado: ${paymentId}`);
-      return true;
-    }
-
-    try {
-      const response = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey || `cancel-${paymentId}`,
-        },
-        body: JSON.stringify({ status: 'cancelled' }),
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const data = await this.parseJsonSafe(response);
-
-      if (!response.ok) {
-        this.logger.error(`Error al cancelar/liberar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
-        return false;
-      }
-
-      this.logger.log(`Pago ${paymentId} cancelado con éxito.`);
-      return true;
-    } catch (error: any) {
-      this.logger.error(`Excepción en cancelPayment (${paymentId}): ${error.message}`);
-      return false;
-    }
+  async cancelPayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
+    return this.postOrderAction(orderId, 'cancel', idempotencyKey, 'cancelar/liberar');
   }
 
-  async refundPayment(paymentId: string, idempotencyKey?: string): Promise<boolean> {
-    const isMock = this.assertNotFailingOpenInProduction();
-    if (isMock || (!this.isProduction && paymentId.includes('mock'))) {
-      this.logger.log(`Reembolsando pago simulado: ${paymentId}`);
-      return true;
-    }
-
-    try {
-      const response = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}/refunds`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey || `refund-${paymentId}`,
-        },
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const data = await this.parseJsonSafe(response);
-
-      if (!response.ok) {
-        this.logger.error(`Error al reembolsar pago ${paymentId} (HTTP ${response.status}): ${data.message || 'unknown'}`);
-        return false;
-      }
-
-      this.logger.log(`Pago ${paymentId} reembolsado con éxito.`);
-      return true;
-    } catch (error: any) {
-      this.logger.error(`Excepción en refundPayment (${paymentId}): ${error.message}`);
-      return false;
-    }
+  async refundPayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
+    return this.postOrderAction(orderId, 'refund', idempotencyKey, 'reembolsar');
   }
 
-  async getPaymentStatus(paymentId: string): Promise<string | null> {
-    if (this.assertNotFailingOpenInProduction() || (!this.isProduction && paymentId.includes('mock'))) {
+  async getPaymentStatus(orderId: string): Promise<string | null> {
+    if (this.assertNotFailingOpenInProduction() || (!this.isProduction && orderId.includes('mock'))) {
       return null;
     }
 
     try {
-      const response = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
+      const response = await fetch(
+        `https://api.mercadopago.com/v1/orders/${encodeURIComponent(orderId)}`,
+        {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${this.accessToken}`,
+          },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
         },
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
+      );
 
       if (!response.ok) {
         return null;
       }
 
       const data = await this.parseJsonSafe(response);
-      return typeof data?.status === 'string' ? data.status : null;
+      return this.normalizeOrderStatus(data);
     } catch {
       return null;
     }

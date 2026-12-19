@@ -115,6 +115,7 @@ export class AppFacadeService {
     nodeId: string;
     paymentToken: string;
     paymentMethodId: string;
+    paymentTypeId?: 'credit_card' | 'debit_card';
     cardholderEmail: string;
   }) {
     return this.buyGroupService.joinOrCreateBuyGroup(dto);

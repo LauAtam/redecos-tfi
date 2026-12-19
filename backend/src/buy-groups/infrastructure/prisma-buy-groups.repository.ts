@@ -481,6 +481,8 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         dto.paymentMethodId,
         profile?.customer_id || undefined,
         `preauth-${tempOrderId}`,
+        dto.paymentTypeId,
+        `redeco-order-${tempOrderId}`,
       );
     } catch (paymentError: any) {
       await this.prisma.group_orders.deleteMany({
