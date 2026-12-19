@@ -5,6 +5,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 describe('NodoFormComponent', () => {
   let component: NodoFormComponent;
   let fixture: ComponentFixture<NodoFormComponent>;
+  let dummyMapDiv: HTMLDivElement | null = null;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -15,19 +16,18 @@ describe('NodoFormComponent', () => {
     component = fixture.componentInstance;
 
     // Create a mock div for leaflet map reference in test runner
-    const mapDiv = document.createElement('div');
-    mapDiv.id = 'map';
-    mapDiv.style.height = '100px';
-    document.body.appendChild(mapDiv);
+    dummyMapDiv = document.createElement('div');
+    dummyMapDiv.id = 'map';
+    dummyMapDiv.style.height = '100px';
+    document.body.appendChild(dummyMapDiv);
 
     fixture.detectChanges();
   });
 
   afterEach(() => {
-    const mapDiv = document.getElementById('map');
-    if (mapDiv) {
-      document.body.removeChild(mapDiv);
-    }
+    dummyMapDiv?.remove();
+    dummyMapDiv = null;
+    fixture?.destroy();
   });
 
   it('should create', () => {

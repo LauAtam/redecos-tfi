@@ -1,25 +1,24 @@
 import { Global, Module } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { AUTH_TOKEN_VERIFIER } from './auth-token-verifier.interface';
+import { SupabaseJwksVerifier } from './supabase-jwks.verifier';
+import { StandardJwtVerifier } from './standard-jwt.verifier';
 
 @Global()
 @Module({
-  imports: [
-    JwtModule.registerAsync({
+  providers: [
+    {
+      provide: AUTH_TOKEN_VERIFIER,
       useFactory: (configService: ConfigService) => {
-        const secret = configService.get<string>('SUPABASE_JWT_SECRET');
-        if (!secret) {
-          throw new Error(
-            'SUPABASE_JWT_SECRET is missing in environment configuration',
-          );
+        const provider = (configService.get<string>('AUTH_PROVIDER') || 'supabase').toLowerCase();
+        if (provider === 'jwt') {
+          return new StandardJwtVerifier(configService);
         }
-        return {
-          secret: Buffer.from(secret, 'base64'),
-        };
+        return new SupabaseJwksVerifier(configService);
       },
       inject: [ConfigService],
-    }),
+    },
   ],
-  exports: [JwtModule],
+  exports: [AUTH_TOKEN_VERIFIER],
 })
 export class AuthModule {}

@@ -1,4 +1,4 @@
-import { IsUUID, IsInt, Min, IsString, IsEmail } from 'class-validator';
+import { IsUUID, IsInt, Min, IsString, IsEmail, IsOptional, IsIn } from 'class-validator';
 
 export class JoinGroupDto {
   @IsUUID('4', { message: 'El ID del producto debe ser un UUID válido.' })
@@ -16,6 +16,12 @@ export class JoinGroupDto {
 
   @IsString({ message: 'El ID del método de pago debe ser una cadena.' })
   paymentMethodId: string;
+
+  @IsOptional()
+  @IsIn(['credit_card', 'debit_card'], {
+    message: 'El tipo de método de pago debe ser credit_card o debit_card.',
+  })
+  paymentTypeId?: 'credit_card' | 'debit_card';
 
   @IsEmail({}, { message: 'El email del pagador debe ser un correo electrónico válido.' })
   cardholderEmail: string;

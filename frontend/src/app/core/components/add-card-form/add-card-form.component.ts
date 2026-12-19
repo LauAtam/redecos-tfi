@@ -1,11 +1,6 @@
 import { Component, OnInit, OnDestroy, Output, EventEmitter, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import {
-  IonButton,
-  IonIcon,
-  IonSpinner
-} from '@ionic/angular/standalone';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { IonButton, IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { cardOutline, closeOutline } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
@@ -17,126 +12,135 @@ import { Subscription } from 'rxjs';
   selector: 'app-add-card-form',
   templateUrl: './add-card-form.component.html',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    IonButton,
-    IonIcon,
-    IonSpinner
-  ]
+  imports: [ReactiveFormsModule, IonButton, IonIcon, IonSpinner],
 })
 export class AddCardFormComponent implements OnInit, OnDestroy {
+  private fb = inject(FormBuilder);
   private appFacadeService = inject(AppFacadeService);
   private toastService = inject(ToastService);
 
   @Output() cardSaved = new EventEmitter<any>();
 
-  // State
   isSavingCard = signal<boolean>(false);
   saveCardError = '';
 
-  // Form Fields
-  cardNumber = '';
-  cardholderName = '';
-  cardExpiration = '';
-  securityCode = '';
-  docType = 'DNI';
-  docNumber = '';
-  cardholderEmail = '';
+  cardForm: FormGroup = this.fb.nonNullable.group({
+    cardholderName: ['', [Validators.required]],
+    cardNumber: ['', [Validators.required]],
+    cardExpiration: ['', [Validators.required]],
+    securityCode: ['', [Validators.required]],
+    docType: ['DNI', [Validators.required]],
+    docNumber: ['', [Validators.required]],
+    cardholderEmail: ['', [Validators.required, Validators.email]],
+  });
 
   private mpInstance: any;
   private userSub?: Subscription;
 
   constructor() {
-    addIcons({
-      cardOutline,
-      closeOutline
-    });
+    addIcons({ cardOutline, closeOutline });
+  }
+
+  get cardNumber(): string {
+    return this.cardForm.get('cardNumber')?.value || '';
+  }
+
+  get cardholderName(): string {
+    return this.cardForm.get('cardholderName')?.value || '';
+  }
+
+  get cardExpiration(): string {
+    return this.cardForm.get('cardExpiration')?.value || '';
   }
 
   ngOnInit() {
     this.getMercadoPagoInstance();
 
-    // Suscribirse al usuario actual para precompletar datos
     this.userSub = this.appFacadeService.currentUser$.subscribe((profile) => {
       if (profile) {
-        this.cardholderEmail = profile.email || '';
-        this.cardholderName = `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || 'Titular';
+        this.cardForm.patchValue({
+          cardholderEmail: profile.email || '',
+          cardholderName:
+            `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || 'Titular',
+        });
       }
     });
   }
 
   ngOnDestroy() {
-    if (this.userSub) {
-      this.userSub.unsubscribe();
-    }
+    this.userSub?.unsubscribe();
   }
 
   getMercadoPagoInstance() {
-    if (!this.mpInstance) {
-      if ((window as any).MercadoPago) {
-        try {
-          this.mpInstance = new (window as any).MercadoPago(environment.mercadoPagoPublicKey);
-        } catch (err) {
-          console.error('Error al inicializar SDK de Mercado Pago:', err);
-        }
+    if (!this.mpInstance && (window as any).MercadoPago) {
+      try {
+        this.mpInstance = new (window as any).MercadoPago(environment.mercadoPagoPublicKey);
+      } catch (err) {
+        console.error('Error al inicializar SDK de Mercado Pago:', err);
       }
     }
     return this.mpInstance;
   }
 
   onCardNumberInput(event: any) {
-    const input = event.target.value.replace(/\D/g, '');
+    const input = String(event.target.value || '').replace(/\D/g, '');
     const formatted = input.match(/.{1,4}/g)?.join(' ') || '';
     event.target.value = formatted;
-    this.cardNumber = formatted;
+    this.cardForm.get('cardNumber')?.setValue(formatted, { emitEvent: false });
   }
 
   onCardExpirationInput(event: any) {
-    let input = event.target.value.replace(/\D/g, '');
+    let input = String(event.target.value || '').replace(/\D/g, '');
     if (input.length > 2) {
       input = input.substring(0, 2) + '/' + input.substring(2, 4);
     }
     event.target.value = input;
-    this.cardExpiration = input;
+    this.cardForm.get('cardExpiration')?.setValue(input, { emitEvent: false });
   }
 
   onCvvInput(event: any) {
-    const val = event.target.value.replace(/\D/g, '');
+    const val = String(event.target.value || '').replace(/\D/g, '');
     event.target.value = val;
-    this.securityCode = val;
+    this.cardForm.get('securityCode')?.setValue(val, { emitEvent: false });
   }
 
   onDocNumberInput(event: any) {
-    const val = event.target.value.replace(/\D/g, '');
+    const val = String(event.target.value || '').replace(/\D/g, '');
     event.target.value = val;
-    this.docNumber = val;
+    this.cardForm.get('docNumber')?.setValue(val, { emitEvent: false });
   }
 
   async saveNewCard() {
-    // 1. Validaciones básicas de presencia
+    const {
+      cardholderName,
+      cardNumber,
+      cardExpiration,
+      securityCode,
+      docType,
+      docNumber,
+      cardholderEmail,
+    } = this.cardForm.getRawValue();
+
     if (
-      !this.cardholderName.trim() ||
-      !this.cardNumber.replace(/\s/g, '').trim() ||
-      !this.cardExpiration.trim() ||
-      !this.securityCode.trim() ||
-      !this.docNumber.trim() ||
-      !this.cardholderEmail.trim()
+      !String(cardholderName).trim() ||
+      !String(cardNumber).replace(/\s/g, '').trim() ||
+      !String(cardExpiration).trim() ||
+      !String(securityCode).trim() ||
+      !String(docNumber).trim() ||
+      !String(cardholderEmail).trim()
     ) {
       this.saveCardError = 'Todos los campos son obligatorios.';
       return;
     }
 
-    const rawCardNumber = this.cardNumber.replace(/\s/g, '');
-    const expParts = this.cardExpiration.split('/');
+    const rawCardNumber = String(cardNumber).replace(/\s/g, '');
+    const expParts = String(cardExpiration).split('/');
 
-    // 2. Validar formato de número de tarjeta
     if (!/^\d{15,16}$/.test(rawCardNumber)) {
       this.saveCardError = 'El número de tarjeta debe tener 15 o 16 dígitos.';
       return;
     }
 
-    // 3. Validar formato y valores de fecha de vencimiento
     if (expParts.length !== 2 || !/^\d{2}$/.test(expParts[0]) || !/^\d{2}$/.test(expParts[1])) {
       this.saveCardError = 'La fecha de vencimiento debe estar en formato MM/AA (ej: 08/30).';
       return;
@@ -159,14 +163,12 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // 4. Validar CVV
-    if (!/^\d{3,4}$/.test(this.securityCode.trim())) {
+    if (!/^\d{3,4}$/.test(String(securityCode).trim())) {
       this.saveCardError = 'El código de seguridad (CVV) debe tener 3 o 4 dígitos.';
       return;
     }
 
-    // 5. Validar número de documento
-    if (!/^\d{6,10}$/.test(this.docNumber.trim())) {
+    if (!/^\d{6,10}$/.test(String(docNumber).trim())) {
       this.saveCardError = 'El número de documento debe tener entre 6 y 10 dígitos numéricos.';
       return;
     }
@@ -179,18 +181,19 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
     try {
       const mpInstance = this.getMercadoPagoInstance();
       if (!mpInstance) {
-        throw new Error('El SDK de Mercado Pago no está disponible. Volvé a intentar en unos segundos.');
+        throw new Error(
+          'El SDK de Mercado Pago no está disponible. Volvé a intentar en unos segundos.',
+        );
       }
 
-      // Crear token de tarjeta usando Mercado Pago SDK v2
       const tokenResponse = await mpInstance.createCardToken({
         cardNumber: rawCardNumber,
-        cardholderName: this.cardholderName,
+        cardholderName,
         cardExpirationMonth: expParts[0],
         cardExpirationYear: expParts[1],
-        securityCode: this.securityCode,
-        identificationType: this.docType,
-        identificationNumber: this.docNumber
+        securityCode,
+        identificationType: docType,
+        identificationNumber: docNumber,
       });
 
       if (!tokenResponse || !tokenResponse.id) {
@@ -198,17 +201,14 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
       }
 
       cardToken = tokenResponse.id;
-    } catch (err: any) {
-      console.error('Fallo tokenización real de MP:', err);
+    } catch {
       this.isSavingCard.set(false);
       this.saveCardError = 'No se pudo registrar la tarjeta. Verificá los datos ingresados.';
       this.toastService.showError(this.saveCardError);
       return;
     }
 
-    // Enviar el token al backend para asociarlo al cliente
     const { data: newCard, error } = await this.appFacadeService.addSavedCard(cardToken);
-
     this.isSavingCard.set(false);
 
     if (error) {

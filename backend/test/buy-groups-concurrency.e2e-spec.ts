@@ -15,6 +15,7 @@ describe('BuyGroups Concurrency (E2E)', () => {
   let testNode: any;
   let testUser: any;
 
+  let originalPrice: any;
   let originalBulkSize: number;
   let originalStock: number;
 
@@ -22,9 +23,18 @@ describe('BuyGroups Concurrency (E2E)', () => {
     createPreauthorizedPayment: jest.fn(),
     capturePayment: jest.fn(),
     cancelPayment: jest.fn(),
+    refundPayment: jest.fn().mockResolvedValue(true),
+    getPaymentStatus: jest.fn().mockResolvedValue(null),
   };
 
   beforeAll(async () => {
+    const dbUrl = process.env.DATABASE_URL || '';
+    if (dbUrl.includes('supabase.co') && process.env.ALLOW_E2E_ON_REMOTE_DB !== 'true') {
+      throw new Error(
+        'Abortando E2E: DATABASE_URL apunta a supabase.co. Ejecutá contra PostgreSQL local o configurá ALLOW_E2E_ON_REMOTE_DB=true.',
+      );
+    }
+
     // Darle tiempo a las conexiones previas de Jest para cerrarse y evitar la saturación del pool
     await new Promise((resolve) => setTimeout(resolve, 5000));
 
@@ -39,7 +49,9 @@ describe('BuyGroups Concurrency (E2E)', () => {
     repo = app.get(BuyGroupsRepository);
 
     // Obtener registros reales para la prueba
-    testProduct = await prisma.productos.findFirst({ select: { id: true, bulk_size: true, stock: true } });
+    testProduct = await prisma.productos.findFirst({
+      select: { id: true, price: true, bulk_size: true, stock: true },
+    });
     testNode = await prisma.nodos.findFirst({ select: { id: true } });
     testUser = await prisma.profiles.findFirst({ select: { id: true } });
 
@@ -47,6 +59,7 @@ describe('BuyGroups Concurrency (E2E)', () => {
       throw new Error('Se requiere al menos un producto, un nodo y un usuario en la DB para ejecutar este test.');
     }
 
+    originalPrice = testProduct.price;
     originalBulkSize = testProduct.bulk_size;
     originalStock = testProduct.stock;
 
@@ -61,7 +74,7 @@ describe('BuyGroups Concurrency (E2E)', () => {
     // Restaurar datos originales del producto
     await prisma.productos.update({
       where: { id: testProduct.id },
-      data: { bulk_size: originalBulkSize, stock: originalStock },
+      data: { price: originalPrice, bulk_size: originalBulkSize, stock: originalStock },
     });
 
     await app.close();

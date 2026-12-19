@@ -11,6 +11,7 @@ describe('NodosPage', () => {
   let fixture: ComponentFixture<NodosPage>;
   let mockAppFacadeService: any;
   let mockToastService: any;
+  let dummyMapDiv: HTMLDivElement | null = null;
 
   beforeEach(async () => {
     mockAppFacadeService = {
@@ -36,19 +37,18 @@ describe('NodosPage', () => {
     component = fixture.componentInstance;
 
     // Create a mock div for leaflet listMap
-    const mapDiv = document.createElement('div');
-    mapDiv.id = 'list-map';
-    mapDiv.style.height = '100px';
-    document.body.appendChild(mapDiv);
+    dummyMapDiv = document.createElement('div');
+    dummyMapDiv.id = 'list-map';
+    dummyMapDiv.style.height = '100px';
+    document.body.appendChild(dummyMapDiv);
 
     fixture.detectChanges();
   });
 
   afterEach(() => {
-    const mapDiv = document.getElementById('list-map');
-    if (mapDiv) {
-      document.body.removeChild(mapDiv);
-    }
+    dummyMapDiv?.remove();
+    dummyMapDiv = null;
+    fixture?.destroy();
   });
 
   it('should create', () => {

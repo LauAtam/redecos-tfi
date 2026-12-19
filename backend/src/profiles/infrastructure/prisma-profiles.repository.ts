@@ -3,42 +3,122 @@ import { ProfilesRepository } from '../interfaces/profiles-repository.interface'
 import { PrismaService } from '../../prisma/prisma.service';
 import { UpdateProfileDto } from '../dto/update-profile.dto';
 
+export const PUBLIC_PROFILE_SELECT = {
+  id: true,
+  email: true,
+  first_name: true,
+  last_name: true,
+  role: true,
+  default_node_id: true,
+  created_at: true,
+} as const;
+
 @Injectable()
 export class PrismaProfilesRepository implements ProfilesRepository {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
 
   async updateProfile(
     userId: string,
     updateProfileDto: UpdateProfileDto,
   ): Promise<any> {
     try {
-      // Si se proporciona default_node_id, verificamos que exista primero
-      // para lanzar el error específico de "no existe" igual que antes.
       if (updateProfileDto.default_node_id) {
         const node = await this.prisma.nodos.findUnique({
           where: { id: updateProfileDto.default_node_id },
+          select: { id: true },
         });
         if (!node) {
           throw new BadRequestException('El nodo de retiro no existe.');
         }
       }
 
+      const data: {
+        first_name?: string;
+        last_name?: string;
+        default_node_id?: string | null;
+      } = {};
+
+      if (updateProfileDto.first_name !== undefined) {
+        data.first_name = updateProfileDto.first_name;
+      }
+      if (updateProfileDto.last_name !== undefined) {
+        data.last_name = updateProfileDto.last_name;
+      }
+      if (updateProfileDto.default_node_id !== undefined) {
+        data.default_node_id = updateProfileDto.default_node_id;
+      }
+
       return await this.prisma.profiles.update({
         where: { id: userId },
-        data: updateProfileDto as any,
+        data,
+        select: PUBLIC_PROFILE_SELECT,
       });
     } catch (error: any) {
       if (error instanceof BadRequestException) {
         throw error;
       }
-      throw new BadRequestException(error.message);
+      throw new BadRequestException('No se pudo actualizar el perfil de usuario.');
     }
+  }
+
+  async updateCustomerId(userId: string, customerId: string): Promise<void> {
+    await this.prisma.profiles.update({
+      where: { id: userId },
+      data: { customer_id: customerId },
+      select: { id: true },
+    });
   }
 
   async findProfileById(userId: string): Promise<any> {
     return await this.prisma.profiles.findUnique({
       where: { id: userId },
+      select: PUBLIC_PROFILE_SELECT,
     });
+  }
+
+  async findProfileInternalById(userId: string): Promise<any> {
+    return await this.prisma.profiles.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        first_name: true,
+        last_name: true,
+        role: true,
+        default_node_id: true,
+        customer_id: true,
+      },
+    });
+  }
+
+  async canNodeAccessClientProfile(
+    coordinatorNodeId: string,
+    targetProfileId: string,
+  ): Promise<boolean> {
+    const profile = await this.prisma.profiles.findUnique({
+      where: { id: targetProfileId },
+      select: { default_node_id: true },
+    });
+
+    if (!profile) {
+      return false;
+    }
+
+    if (profile.default_node_id === coordinatorNodeId) {
+      return true;
+    }
+
+    const orderAtNode = await this.prisma.group_orders.findFirst({
+      where: {
+        profile_id: targetProfileId,
+        buy_groups: {
+          node_id: coordinatorNodeId,
+        },
+      },
+      select: { id: true },
+    });
+
+    return !!orderAtNode;
   }
 
   async addCard(
@@ -80,10 +160,21 @@ export class PrismaProfilesRepository implements ProfilesRepository {
   }
 
   async requestAccountDeletion(userId: string, reason: string | null): Promise<any> {
+    const existingPending = await this.prisma.account_deletion_requests.findFirst({
+      where: {
+        profile_id: userId,
+        status: 'PENDING',
+      },
+    });
+
+    if (existingPending) {
+      return existingPending;
+    }
+
     return this.prisma.account_deletion_requests.create({
       data: {
         profile_id: userId,
-        reason: reason,
+        reason,
         status: 'PENDING',
       },
     });
@@ -107,7 +198,7 @@ export class PrismaProfilesRepository implements ProfilesRepository {
       },
     });
 
-    const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
     const last6Months: { name: string; year: number; month: number; savings: number }[] = [];
     const today = new Date();
 
@@ -131,35 +222,33 @@ export class PrismaProfilesRepository implements ProfilesRepository {
     };
 
     for (const order of orders) {
-      // Incrementar el estado de la orden
       const statusKey = order.status;
       if (statusCounts[statusKey] !== undefined) {
         statusCounts[statusKey]++;
       } else if (statusKey === 'PAYMENT_HELD') {
-        // Mapear PAYMENT_HELD a PENDING para simplificar la vista del usuario
         statusCounts['PENDING']++;
       }
 
-      // Solo calcular ahorro y consumos para órdenes pagadas/confirmadas o finalizadas
       if (order.status !== 'CONFIRMED' && order.status !== 'FINALIZED') {
         continue;
       }
 
       if (!order.buy_groups || !order.buy_groups.productos) continue;
-      
+
       const retailPrice = Number(order.buy_groups.productos.retail_price || 0);
       const bulkPrice = Number(order.unit_price);
-      const savingPerUnit = retailPrice > bulkPrice ? (retailPrice - bulkPrice) : (bulkPrice * 0.25);
+      const savingPerUnit = retailPrice > bulkPrice ? retailPrice - bulkPrice : 0;
       const savingsAmount = Number(order.quantity) * savingPerUnit;
       totalSavings += savingsAmount;
 
       const orderDate = new Date(order.created_at);
-      const bucket = last6Months.find(b => b.year === orderDate.getFullYear() && b.month === orderDate.getMonth());
+      const bucket = last6Months.find(
+        (b) => b.year === orderDate.getFullYear() && b.month === orderDate.getMonth(),
+      );
       if (bucket) {
         bucket.savings += savingsAmount;
       }
 
-      // Acumular gasto por categoría
       const category = order.buy_groups.productos.categories?.name || 'Otros';
       const orderCost = Number(order.quantity) * Number(order.unit_price);
       categoryExpenses[category] = (categoryExpenses[category] || 0) + orderCost;
@@ -169,15 +258,15 @@ export class PrismaProfilesRepository implements ProfilesRepository {
       totalSavings,
       charts: {
         savings: {
-          labels: last6Months.map(b => b.name),
-          data: last6Months.map(b => b.savings),
+          labels: last6Months.map((b) => b.name),
+          data: last6Months.map((b) => b.savings),
         },
         categories: {
           labels: Object.keys(categoryExpenses),
           data: Object.values(categoryExpenses),
         },
         ordersStatus: {
-          labels: ["Pendientes", "Confirmadas", "Entregadas", "Canceladas"],
+          labels: ['Pendientes', 'Confirmadas', 'Entregadas', 'Canceladas'],
           data: [
             statusCounts.PENDING,
             statusCounts.CONFIRMED,

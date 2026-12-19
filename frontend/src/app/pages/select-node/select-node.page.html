@@ -5,7 +5,7 @@
 </ion-header>
 
 <ion-content [fullscreen]="true" class="[--background:#f8f9fa]" scroll-y="false">
-  <div class="flex flex-col h-full w-full">
+  <div class="flex flex-col h-full w-full max-w-6xl mx-auto">
 
     <!-- Mapa Fijo -->
     <div class="map-container relative h-[240px] w-full shrink-0 shadow-sm z-10">
@@ -24,7 +24,7 @@
         </button>
       </div>
 
-      <ion-segment [(ngModel)]="sortBy" (ionChange)="onSortChange()" class="h-9">
+      <ion-segment [value]="sortBy" (ionChange)="onSortChange($event)" class="h-9">
         <ion-segment-button value="proximity" class="min-h-0 py-1">
           <ion-label class="text-xs">Más Cercano</ion-label>
         </ion-segment-button>

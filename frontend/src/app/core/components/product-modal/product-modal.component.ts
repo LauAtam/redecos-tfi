@@ -1,6 +1,5 @@
 import { Component, Input, Output, EventEmitter, inject, signal, OnChanges, SimpleChanges } from '@angular/core';
-import { CommonModule, CurrencyPipe } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { CurrencyPipe } from '@angular/common';
 import {
   IonButton,
   IonIcon,
@@ -26,8 +25,6 @@ import { AddCardFormComponent } from '../add-card-form/add-card-form.component';
   templateUrl: './product-modal.component.html',
   standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
     CurrencyPipe,
     IonButton,
     IonIcon,
@@ -170,6 +167,7 @@ export class ProductModalComponent implements OnChanges {
 
     let paymentToken = '';
     let paymentMethodId = '';
+    let paymentTypeId: 'credit_card' | 'debit_card' | undefined;
 
     try {
       if (this.useSavedCard()) {
@@ -179,6 +177,10 @@ export class ProductModalComponent implements OnChanges {
         }
 
         paymentMethodId = savedCard.brand.toLowerCase();
+        paymentTypeId =
+          paymentMethodId.startsWith('deb') || paymentMethodId === 'maestro'
+            ? 'debit_card'
+            : 'credit_card';
         const cvvVal = this.cvv().trim();
 
         console.log('Tokenizando tarjeta guardada ID:', savedCard.card_id, 'via REST API');
@@ -219,6 +221,7 @@ export class ProductModalComponent implements OnChanges {
       nodeId: this.nodeId,
       paymentToken,
       paymentMethodId,
+      ...(paymentTypeId ? { paymentTypeId } : {}),
       cardholderEmail: this.appFacadeService.currentUserValue?.email || '',
     };
 
@@ -262,6 +265,13 @@ export class ProductModalComponent implements OnChanges {
 
   formatCardOptionText(card: UserCard): string {
     return `${card.brand.toUpperCase()} terminado en ${card.last_four} (vence ${card.expiration_mo}/${card.expiration_yr})`;
+  }
+
+  onSelectedCardIdChange(cardId: string) {
+    const matched = this.savedCards().find((c) => c.id === cardId) || null;
+    this.selectedCard.set(matched);
+    this.useSavedCard.set(matched !== null);
+    this.cvv.set('');
   }
 
   openAddCardModal() {

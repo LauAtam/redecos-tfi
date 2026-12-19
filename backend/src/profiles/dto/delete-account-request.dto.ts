@@ -1,10 +1,10 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class DeleteAccountRequestDto {
-  @ApiProperty({ example: 'Quiero eliminar mis datos por motivos de privacidad.' })
+  @ApiPropertyOptional({ example: 'Quiero eliminar mis datos por motivos de privacidad.' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @MaxLength(500)
-  reason: string;
+  @MaxLength(1000)
+  reason?: string;
 }

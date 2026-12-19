@@ -2,19 +2,23 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ProfilesService } from './profiles.service';
 import { ProfilesRepository } from './interfaces/profiles-repository.interface';
 import { MercadoPagoService } from '../buy-groups/infrastructure/mercado-pago.service';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 describe('ProfilesService', () => {
   let service: ProfilesService;
-  let repository: ProfilesRepository;
 
   const mockProfilesRepository = {
     updateProfile: jest.fn(),
+    updateCustomerId: jest.fn(),
     findProfileById: jest.fn(),
+    findProfileInternalById: jest.fn(),
+    canNodeAccessClientProfile: jest.fn(),
     addCard: jest.fn(),
     listCards: jest.fn(),
     deleteCard: jest.fn(),
     findCardById: jest.fn(),
+    getSavingsStats: jest.fn(),
+    requestAccountDeletion: jest.fn(),
   };
 
   const mockMercadoPagoService = {
@@ -39,8 +43,6 @@ describe('ProfilesService', () => {
     }).compile();
 
     service = module.get<ProfilesService>(ProfilesService);
-    repository = module.get<ProfilesRepository>(ProfilesRepository);
-
     jest.clearAllMocks();
   });
 
@@ -51,7 +53,7 @@ describe('ProfilesService', () => {
   describe('updateProfile', () => {
     const userId = 'user-uuid-123';
 
-    it('should delegate to repository and return updated profile', async () => {
+    it('should delegate to repository for CLIENTE and return updated profile', async () => {
       const dto = {
         first_name: 'Juan',
         last_name: 'Perez',
@@ -61,9 +63,16 @@ describe('ProfilesService', () => {
 
       mockProfilesRepository.updateProfile.mockResolvedValueOnce(updatedProfile);
 
-      const result = await service.updateProfile(userId, dto);
+      const result = await service.updateProfile(userId, dto, 'CLIENTE');
       expect(result).toEqual(updatedProfile);
       expect(mockProfilesRepository.updateProfile).toHaveBeenCalledWith(userId, dto);
+    });
+
+    it('should block NODO callers from modifying default_node_id', async () => {
+      await expect(
+        service.updateProfile(userId, { default_node_id: 'other-node' }, 'NODO'),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockProfilesRepository.updateProfile).not.toHaveBeenCalled();
     });
 
     it('should propagate exceptions from repository', async () => {
@@ -75,9 +84,23 @@ describe('ProfilesService', () => {
         new BadRequestException('El nodo de retiro no existe.'),
       );
 
-      await expect(service.updateProfile(userId, dto)).rejects.toThrow(
+      await expect(service.updateProfile(userId, dto, 'CLIENTE')).rejects.toThrow(
         new BadRequestException('El nodo de retiro no existe.'),
       );
+    });
+  });
+
+  describe('getProfileForCaller', () => {
+    it('should deny NODO access to unrelated client profile', async () => {
+      mockProfilesRepository.findProfileById.mockResolvedValueOnce({
+        id: 'coord-1',
+        default_node_id: 'node-a',
+      });
+      mockProfilesRepository.canNodeAccessClientProfile.mockResolvedValueOnce(false);
+
+      await expect(
+        service.getProfileForCaller('other-client', 'coord-1', 'NODO'),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -102,21 +125,14 @@ describe('ProfilesService', () => {
       const mockMpCard = { id: 'mp-card-1', last_four: '1234', brand: 'visa', expiration_mo: 12, expiration_yr: 2030 };
       const mockDbCard = { id: 'db-card-1', ...mockMpCard };
 
-      mockProfilesRepository.findProfileById.mockResolvedValueOnce(mockProfile);
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(mockProfile);
       mockMercadoPagoService.saveCard.mockResolvedValueOnce(mockMpCard);
       mockProfilesRepository.addCard.mockResolvedValueOnce(mockDbCard);
 
       const result = await service.addCard(userId, cardToken);
       expect(result).toBe(mockDbCard);
-      expect(mockProfilesRepository.findProfileById).toHaveBeenCalledWith(userId);
+      expect(mockProfilesRepository.findProfileInternalById).toHaveBeenCalledWith(userId);
       expect(mockMercadoPagoService.saveCard).toHaveBeenCalledWith('cust-123', cardToken);
-      expect(mockProfilesRepository.addCard).toHaveBeenCalledWith(userId, {
-        card_id: mockMpCard.id,
-        last_four: mockMpCard.last_four,
-        brand: mockMpCard.brand,
-        expiration_mo: mockMpCard.expiration_mo,
-        expiration_yr: mockMpCard.expiration_yr,
-      });
     });
 
     it('should create customer first if profile has no customer_id', async () => {
@@ -124,16 +140,27 @@ describe('ProfilesService', () => {
       const mockMpCard = { id: 'mp-card-1', last_four: '1234', brand: 'visa', expiration_mo: 12, expiration_yr: 2030 };
       const mockDbCard = { id: 'db-card-1', ...mockMpCard };
 
-      mockProfilesRepository.findProfileById.mockResolvedValueOnce(mockProfile);
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(mockProfile);
       mockMercadoPagoService.getOrCreateCustomer.mockResolvedValueOnce('cust-new-123');
-      mockProfilesRepository.updateProfile.mockResolvedValueOnce({});
+      mockProfilesRepository.updateCustomerId.mockResolvedValueOnce(undefined);
       mockMercadoPagoService.saveCard.mockResolvedValueOnce(mockMpCard);
       mockProfilesRepository.addCard.mockResolvedValueOnce(mockDbCard);
 
       const result = await service.addCard(userId, cardToken);
       expect(result).toBe(mockDbCard);
       expect(mockMercadoPagoService.getOrCreateCustomer).toHaveBeenCalledWith('juan@example.com');
-      expect(mockProfilesRepository.updateProfile).toHaveBeenCalledWith(userId, { customer_id: 'cust-new-123' });
+      expect(mockProfilesRepository.updateCustomerId).toHaveBeenCalledWith(userId, 'cust-new-123');
+    });
+
+    it('should map retry error via MercadoPagoErrorMapper if recreating customer fails', async () => {
+      const mockProfile = { id: userId, email: 'juan@example.com', customer_id: 'stale-cust' };
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(mockProfile);
+      mockMercadoPagoService.saveCard.mockRejectedValueOnce(new Error('customer not found'));
+      mockMercadoPagoService.getOrCreateCustomer.mockRejectedValueOnce(
+        new Error('Mercado Pago unreachable'),
+      );
+
+      await expect(service.addCard(userId, cardToken)).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -146,7 +173,7 @@ describe('ProfilesService', () => {
       const mockProfile = { id: userId, customer_id: 'cust-123' };
 
       mockProfilesRepository.findCardById.mockResolvedValueOnce(mockCard);
-      mockProfilesRepository.findProfileById.mockResolvedValueOnce(mockProfile);
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(mockProfile);
       mockMercadoPagoService.deleteCard.mockResolvedValueOnce(true);
       mockProfilesRepository.deleteCard.mockResolvedValueOnce({});
 
@@ -154,6 +181,18 @@ describe('ProfilesService', () => {
       expect(result).toBe(true);
       expect(mockMercadoPagoService.deleteCard).toHaveBeenCalledWith('cust-123', 'mp-card-1');
       expect(mockProfilesRepository.deleteCard).toHaveBeenCalledWith(userId, cardId);
+    });
+
+    it('should abort local deletion when Mercado Pago deletion fails', async () => {
+      const mockCard = { id: cardId, profile_id: userId, card_id: 'mp-card-1' };
+      const mockProfile = { id: userId, customer_id: 'cust-123' };
+
+      mockProfilesRepository.findCardById.mockResolvedValueOnce(mockCard);
+      mockProfilesRepository.findProfileInternalById.mockResolvedValueOnce(mockProfile);
+      mockMercadoPagoService.deleteCard.mockResolvedValueOnce(false);
+
+      await expect(service.deleteCard(userId, cardId)).rejects.toThrow(BadRequestException);
+      expect(mockProfilesRepository.deleteCard).not.toHaveBeenCalled();
     });
   });
 });

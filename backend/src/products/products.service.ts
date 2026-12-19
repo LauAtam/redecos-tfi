@@ -1,11 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { ProductsRepository } from './interfaces/products-repository.interface';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { STORAGE_PROVIDER } from './storage/storage-provider.interface';
+import type { StorageProvider } from './storage/storage-provider.interface';
+import { ExternalUrlStorageProvider } from './storage/external-url-storage.provider';
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly productsRepository: ProductsRepository) { }
+  private readonly effectiveStorage: StorageProvider;
+
+  constructor(
+    private readonly productsRepository: ProductsRepository,
+    @Optional()
+    @Inject(STORAGE_PROVIDER)
+    storageProvider?: StorageProvider,
+  ) {
+    this.effectiveStorage = storageProvider ?? new ExternalUrlStorageProvider();
+  }
 
   async findAll(filters?: {
     search?: string;
@@ -22,10 +34,28 @@ export class ProductsService {
   }
 
   async create(createProductDto: CreateProductDto) {
+    if (createProductDto.image_url !== undefined) {
+      const normalizedUrl = this.effectiveStorage.validateOrResolveImageUrl(
+        createProductDto.image_url,
+      );
+      return this.productsRepository.create({
+        ...createProductDto,
+        image_url: normalizedUrl,
+      });
+    }
     return this.productsRepository.create(createProductDto);
   }
 
   async update(id: string, updateProductDto: UpdateProductDto) {
+    if (updateProductDto.image_url !== undefined) {
+      const normalizedUrl = this.effectiveStorage.validateOrResolveImageUrl(
+        updateProductDto.image_url,
+      );
+      return this.productsRepository.update(id, {
+        ...updateProductDto,
+        image_url: normalizedUrl,
+      });
+    }
     return this.productsRepository.update(id, updateProductDto);
   }
 
@@ -38,7 +68,7 @@ export class ProductsService {
   }
 
   async importFromCsv(fileBuffer: Buffer) {
-    const csvContent = fileBuffer.toString('utf-8');
+    const csvContent = fileBuffer.toString('utf-8').replace(/^\uFEFF/, '');
     const products = this.parseCsv(csvContent);
     return this.productsRepository.bulkUpsert(products);
   }
@@ -80,7 +110,9 @@ export class ProductsService {
       lines.push(row);
     }
 
-    if (lines.length === 0) return [];
+    if (lines.length === 0) {
+      throw new BadRequestException('El archivo CSV está vacío.');
+    }
 
     const headers = lines[0].map((h) => h.trim());
 
@@ -93,27 +125,62 @@ export class ProductsService {
     const retailIdx = headers.indexOf('Precio_Minorista');
     const stockIdx = headers.indexOf('Stock');
 
+    if (nameIdx === -1 || priceIdx === -1 || bulkIdx === -1) {
+      throw new BadRequestException(
+        'El CSV debe incluir las columnas obligatorias: Nombre_Producto, Precio_Mayorista y Tamano_Bulto.',
+      );
+    }
+
     const result: any[] = [];
 
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
-      if (line.length <= 1 && !line[0]) continue;
+      if (line.length <= 1 && !line[0]?.trim()) continue;
 
-      const name = line[nameIdx] || '';
-      if (!name.trim()) continue;
+      const name = (line[nameIdx] || '').trim();
+      if (!name) continue;
 
-      const category = line[categoryIdx] || 'General';
-      const description = line[descIdx] || null;
-      const priceRaw = line[priceIdx] || '0.00';
-      const bulkRaw = line[bulkIdx] || '1';
-      const imageUrl = line[imgIdx] || null;
-      const retailRaw = line[retailIdx] || null;
-      const stockRaw = line[stockIdx] || '0';
+      const rowNumber = i + 1;
+      const category = (categoryIdx !== -1 ? line[categoryIdx] : '')?.trim() || 'General';
+      const description = descIdx !== -1 && line[descIdx]?.trim() ? line[descIdx].trim() : null;
+      const priceRaw = (line[priceIdx] || '').trim();
+      const bulkRaw = (line[bulkIdx] || '').trim();
+      const rawImageUrl = imgIdx !== -1 && line[imgIdx]?.trim() ? line[imgIdx].trim() : null;
+      const retailRaw = retailIdx !== -1 ? line[retailIdx]?.trim() : '';
+      const stockRaw = stockIdx !== -1 && line[stockIdx]?.trim() ? line[stockIdx].trim() : '0';
 
-      const price = parseFloat(priceRaw) || 0.00;
-      const bulk_size = parseInt(bulkRaw, 10) || 1;
-      const retail_price = retailRaw && retailRaw.trim() ? parseFloat(retailRaw) : null;
-      const stock = parseInt(stockRaw, 10) || 0;
+      const price = Number(priceRaw);
+      if (!priceRaw || !Number.isFinite(price) || price < 0) {
+        throw new BadRequestException(
+          `Fila ${rowNumber} (${name}): Precio_Mayorista inválido ("${priceRaw}").`,
+        );
+      }
+
+      const bulk_size = Number(bulkRaw);
+      if (!bulkRaw || !Number.isInteger(bulk_size) || bulk_size < 1) {
+        throw new BadRequestException(
+          `Fila ${rowNumber} (${name}): Tamano_Bulto debe ser un entero >= 1 ("${bulkRaw}").`,
+        );
+      }
+
+      let retail_price: number | null = null;
+      if (retailRaw) {
+        retail_price = Number(retailRaw);
+        if (!Number.isFinite(retail_price) || retail_price < 0) {
+          throw new BadRequestException(
+            `Fila ${rowNumber} (${name}): Precio_Minorista inválido ("${retailRaw}").`,
+          );
+        }
+      }
+
+      const stock = Number(stockRaw);
+      if (!Number.isInteger(stock) || stock < 0) {
+        throw new BadRequestException(
+          `Fila ${rowNumber} (${name}): Stock debe ser un entero >= 0 ("${stockRaw}").`,
+        );
+      }
+
+      const validatedImageUrl = this.effectiveStorage.validateOrResolveImageUrl(rawImageUrl);
 
       result.push({
         category,
@@ -121,10 +188,14 @@ export class ProductsService {
         description,
         price,
         bulk_size,
-        image_url: imageUrl,
+        image_url: validatedImageUrl,
         retail_price,
         stock,
       });
+    }
+
+    if (result.length === 0) {
+      throw new BadRequestException('El archivo CSV no contiene productos válidos para importar.');
     }
 
     return result;

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { environment } from '../../../environments/environment';
 import { Nodo, AppError } from '../models/auth.models';
 import { AuthService } from './auth.service';
+import { apiFetch } from '../utils/api-client.util';
 
 @Injectable({
   providedIn: 'root',
@@ -9,138 +9,88 @@ import { AuthService } from './auth.service';
 export class NodeService {
   private authService = inject(AuthService);
 
-  async getNodos(): Promise<{ data: Nodo[] | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes`, {
-        method: 'GET',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al obtener nodos.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as Nodo[], error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al obtener nodos.', originalError: err } };
-    }
+  async getNodos(): Promise<{ data: Nodo[] | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<Nodo[]>('/nodes', {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener nodos.',
+    });
   }
 
-  async createNodo(nodo: Nodo): Promise<{ data: Nodo | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes`, {
-        method: 'POST',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify(nodo),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al crear el nodo.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as Nodo, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al crear el nodo.', originalError: err } };
-    }
+  async createNodo(nodo: Nodo): Promise<{ data: Nodo | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<Nodo>('/nodes', {
+      method: 'POST',
+      token,
+      body: nodo,
+      defaultErrorMessage: 'Error al crear el nodo.',
+    });
   }
 
-  async updateNodo(id: string, nodo: Partial<Nodo>): Promise<{ data: Nodo | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes/${id}`, {
-        method: 'PATCH',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify(nodo),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al actualizar el nodo.' } };
-      }
-
-      const data = await response.json();
-      return { data: data as Nodo, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al actualizar el nodo.', originalError: err } };
-    }
+  async updateNodo(id: string, nodo: Partial<Nodo>): Promise<{ data: Nodo | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch<Nodo>(`/nodes/${id}`, {
+      method: 'PATCH',
+      token,
+      body: nodo,
+      defaultErrorMessage: 'Error al actualizar el nodo.',
+    });
   }
 
-  async deleteNodo(id: string): Promise<{ success: boolean, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes/${id}`, {
-        method: 'DELETE',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { success: false, error: { code: 'api/error', message: errData.message || 'Error al eliminar el nodo.' } };
-      }
-
-      return { success: true, error: null };
-    } catch (err) {
-      return { success: false, error: { code: 'api/unexpected', message: 'Error de red al eliminar el nodo.', originalError: err } };
-    }
+  async deleteNodo(id: string): Promise<{ success: boolean; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    const { error } = await apiFetch(`/nodes/${id}`, {
+      method: 'DELETE',
+      token,
+      defaultErrorMessage: 'Error al eliminar el nodo.',
+    });
+    return { success: !error, error };
   }
 
-  async generateWithdrawalOtp(): Promise<{ data: any | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes/generate-withdrawal-otp`, {
-        method: 'POST',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al generar código de retiro.' } };
-      }
-
-      const data = await response.json();
-      return { data, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al generar código de retiro.', originalError: err } };
-    }
+  async generateWithdrawalOtp(): Promise<{ data: any | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch('/nodes/generate-withdrawal-otp', {
+      method: 'POST',
+      token,
+      defaultErrorMessage: 'Error al generar código de retiro.',
+    });
   }
 
-  async getClientPendingOrders(profileId: string): Promise<{ data: any[] | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes/client-orders/${profileId}`, {
-        method: 'GET',
-        headers: await this.authService.getHeaders(),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al obtener pedidos del cliente.' } };
-      }
-
-      const data = await response.json();
-      return { data, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al obtener pedidos del cliente.', originalError: err } };
-    }
+  async getClientPendingOrders(
+    profileId: string,
+    nodeId?: string,
+  ): Promise<{ data: any[] | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    const query = nodeId ? `?nodeId=${encodeURIComponent(nodeId)}` : '';
+    return await apiFetch<any[]>(`/nodes/client-orders/${encodeURIComponent(profileId)}${query}`, {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener pedidos del cliente.',
+    });
   }
 
-  async confirmDelivery(dto: { profileId: string, otp: string, orderIds: string[] }): Promise<{ data: any | null, error: AppError | null }> {
-    try {
-      const response = await fetch(`${environment.apiUrl}/nodes/confirm-delivery`, {
-        method: 'POST',
-        headers: await this.authService.getHeaders(),
-        body: JSON.stringify(dto),
-      });
+  async getReadyOrders(nodeId?: string): Promise<{ data: any[] | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    const query = nodeId ? `?nodeId=${encodeURIComponent(nodeId)}` : '';
+    return await apiFetch<any[]>(`/nodes/ready-orders${query}`, {
+      method: 'GET',
+      token,
+      defaultErrorMessage: 'Error al obtener los pedidos listos para retirar.',
+    });
+  }
 
-      if (!response.ok) {
-        const errData = await response.json();
-        return { data: null, error: { code: 'api/error', message: errData.message || 'Error al confirmar entrega.' } };
-      }
-
-      const data = await response.json();
-      return { data, error: null };
-    } catch (err) {
-      return { data: null, error: { code: 'api/unexpected', message: 'Error de red al confirmar entrega.', originalError: err } };
-    }
+  async confirmDelivery(dto: {
+    profileId: string;
+    otp: string;
+    orderIds: string[];
+  }): Promise<{ data: any | null; error: AppError | null }> {
+    const token = await this.authService.getSessionToken();
+    return await apiFetch('/nodes/confirm-delivery', {
+      method: 'POST',
+      token,
+      body: dto,
+      defaultErrorMessage: 'Error al confirmar entrega.',
+    });
   }
 }

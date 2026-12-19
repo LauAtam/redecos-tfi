@@ -1,0 +1,13 @@
+node_modules
+dist
+ssl
+scratch
+coverage
+test
+scripts
+.git
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*

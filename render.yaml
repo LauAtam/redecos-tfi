@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: redeco-api
+    runtime: node
+    rootDir: backend
+    # Nota: En Render Free la instancia hiberna tras 15m de inactividad y los crons en memoria se pierden;
+    # usar plan Starter en producción o el workflow externo .github/workflows/expire-buy-groups-cron.yml.
+    plan: free
+    region: ohio
+    autoDeploy: true
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: BYPASS_PAYMENTS
+        value: "false"
+      - key: ENABLE_SWAGGER
+        value: "false"
+      - key: ENABLE_LOCAL_HTTPS
+        value: "false"
+      - key: AUTH_PROVIDER
+        value: supabase
+      - key: STORAGE_DRIVER
+        value: external-url
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: MERCADO_PAGO_ACCESS_TOKEN
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: OTP_HASH_SECRET
+        sync: false
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASS
+        sync: false
+      - key: MAIL_FROM
+        value: '"Redeco" <no-reply@redeco.com.ar>'

@@ -1,16 +1,53 @@
-import { Injectable, NotFoundException, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+  BadRequestException,
+  ForbiddenException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import * as crypto from 'crypto';
 import { NodesRepository } from '../interfaces/nodes-repository.interface';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateNodeDto } from '../dto/create-node.dto';
 import { UpdateNodeDto } from '../dto/update-node.dto';
 
+const MAX_OTP_ATTEMPTS = 5;
+
 @Injectable()
 export class PrismaNodesRepository implements NodesRepository {
+  private readonly failedOtpAttempts = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
-  ) { }
+  ) {}
+
+  private getOtpSecret(): string {
+    const secret = process.env.OTP_HASH_SECRET || process.env.SUPABASE_JWT_SECRET;
+    if (!secret && process.env.NODE_ENV === 'production') {
+      throw new InternalServerErrorException('OTP_HASH_SECRET no está configurado en producción.');
+    }
+    return secret || 'redeco-local-otp-dev-secret';
+  }
+
+  private hashOtp(profileId: string, otp: string): string {
+    return crypto
+      .createHmac('sha256', this.getOtpSecret())
+      .update(`${profileId}:${otp}`)
+      .digest('hex');
+  }
+
+  private verifyOtpHash(profileId: string, otp: string, storedHash: string): boolean {
+    const candidateHash = this.hashOtp(profileId, otp);
+    const candidateBuf = Buffer.from(candidateHash, 'utf8');
+    const storedBuf = Buffer.from(storedHash, 'utf8');
+    if (candidateBuf.length !== storedBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(candidateBuf, storedBuf);
+  }
 
   async findAll(): Promise<any[]> {
     const nodes = await this.prisma.nodos.findMany({
@@ -40,15 +77,35 @@ export class PrismaNodesRepository implements NodesRepository {
 
   async create(createNodeDto: CreateNodeDto): Promise<any> {
     return await this.prisma.nodos.create({
-      data: createNodeDto as any,
+      data: {
+        name: createNodeDto.name,
+        address: createNodeDto.address,
+        manager_name: createNodeDto.manager_name,
+        ...(createNodeDto.latitude !== undefined ? { latitude: createNodeDto.latitude } : {}),
+        ...(createNodeDto.longitude !== undefined ? { longitude: createNodeDto.longitude } : {}),
+      },
     });
   }
 
   async update(id: string, updateNodeDto: UpdateNodeDto): Promise<any> {
     try {
+      const data: {
+        name?: string;
+        address?: string;
+        manager_name?: string;
+        latitude?: number | null;
+        longitude?: number | null;
+      } = {};
+
+      if (updateNodeDto.name !== undefined) data.name = updateNodeDto.name;
+      if (updateNodeDto.address !== undefined) data.address = updateNodeDto.address;
+      if (updateNodeDto.manager_name !== undefined) data.manager_name = updateNodeDto.manager_name;
+      if (updateNodeDto.latitude !== undefined) data.latitude = updateNodeDto.latitude;
+      if (updateNodeDto.longitude !== undefined) data.longitude = updateNodeDto.longitude;
+
       return await this.prisma.nodos.update({
         where: { id },
-        data: updateNodeDto as any,
+        data,
       });
     } catch (error: any) {
       if (error.code === 'P2025') {
@@ -72,6 +129,14 @@ export class PrismaNodesRepository implements NodesRepository {
     }
   }
 
+  async getCoordinatorNodeId(profileId: string): Promise<string | null> {
+    const profile = await this.prisma.profiles.findUnique({
+      where: { id: profileId },
+      select: { default_node_id: true },
+    });
+    return profile?.default_node_id ?? null;
+  }
+
   async getDashboardStats(id: string): Promise<any> {
     const node = await this.findOne(id);
 
@@ -80,7 +145,7 @@ export class PrismaNodesRepository implements NodesRepository {
       shippedCount,
       readyForPickupCount,
       completedCount,
-      finalizedCount
+      finalizedCount,
     ] = await Promise.all([
       this.prisma.buy_groups.count({ where: { node_id: id, status: 'PROCESSING_ORDER' } }),
       this.prisma.buy_groups.count({ where: { node_id: id, status: 'SHIPPED' } }),
@@ -89,7 +154,6 @@ export class PrismaNodesRepository implements NodesRepository {
       this.prisma.buy_groups.count({ where: { node_id: id, status: 'FINALIZED' } }),
     ]);
 
-    // Obtener órdenes de compra consolidadas de este nodo con sus productos
     const orders = await this.prisma.group_orders.findMany({
       where: {
         status: { in: ['CONFIRMED', 'FINALIZED'] },
@@ -106,7 +170,7 @@ export class PrismaNodesRepository implements NodesRepository {
       },
     });
 
-    const monthNames = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
     const last6Months: { name: string; year: number; month: number; sales: number; commission: number }[] = [];
     const today = new Date();
 
@@ -129,13 +193,14 @@ export class PrismaNodesRepository implements NodesRepository {
       totalSales += salesAmount;
 
       const orderDate = new Date(order.created_at);
-      const bucket = last6Months.find(b => b.year === orderDate.getFullYear() && b.month === orderDate.getMonth());
+      const bucket = last6Months.find(
+        (b) => b.year === orderDate.getFullYear() && b.month === orderDate.getMonth(),
+      );
       if (bucket) {
         bucket.sales += salesAmount;
-        bucket.commission += salesAmount * 0.10;
+        bucket.commission += salesAmount * 0.1;
       }
 
-      // Agrupar para top productos
       const prod = order.buy_groups?.productos;
       if (prod) {
         if (!productQuantities[prod.id]) {
@@ -163,21 +228,21 @@ export class PrismaNodesRepository implements NodesRepository {
         completedCount,
         finalizedCount,
         totalSales,
-        totalEarnings: totalSales * 0.10,
+        totalEarnings: totalSales * 0.1,
       },
       charts: {
         earnings: {
-          labels: last6Months.map(b => b.name),
-          salesData: last6Months.map(b => b.sales),
-          commissionData: last6Months.map(b => b.commission),
+          labels: last6Months.map((b) => b.name),
+          salesData: last6Months.map((b) => b.sales),
+          commissionData: last6Months.map((b) => b.commission),
         },
         logistics: {
-          labels: ["En Preparación", "En Camino", "Para Retirar", "Finalizados"],
+          labels: ['En Preparación', 'En Camino', 'Para Retirar', 'Finalizados'],
           data: [processingOrderCount, shippedCount, readyForPickupCount, finalizedCount],
         },
         topProducts: {
-          labels: sortedProducts.map(p => p.name),
-          data: sortedProducts.map(p => p.qty),
+          labels: sortedProducts.map((p) => p.name),
+          data: sortedProducts.map((p) => p.qty),
         },
       },
     };
@@ -206,21 +271,29 @@ export class PrismaNodesRepository implements NodesRepository {
       throw new BadRequestException('No tenés pedidos listos para retirar.');
     }
 
-    // Generar un PIN aleatorio de 4 dígitos (p. ej. "1854")
-    const otp = Math.floor(1000 + Math.random() * 9000).toString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutos de validez
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const otpHash = this.hashOtp(profileId, otp);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    console.log('[DEBUG generateWithdrawalOtp] Generating OTP for profileId:', profileId);
-    console.log('[DEBUG generateWithdrawalOtp] Generated OTP:', otp);
-    console.log('[DEBUG generateWithdrawalOtp] Generated Exp:', expiresAt);
+    try {
+      await this.prisma.profiles.update({
+        where: { id: profileId },
+        data: {
+          withdrawal_otp: otpHash,
+          withdrawal_otp_exp: expiresAt,
+        },
+        select: { id: true },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2000') {
+        throw new InternalServerErrorException(
+          'La columna profiles.withdrawal_otp requiere migración a VARCHAR(64) (ver supabase/migrations/20261218000000_security_rls_indexes_hardening.sql).',
+        );
+      }
+      throw error;
+    }
 
-    await this.prisma.profiles.update({
-      where: { id: profileId },
-      data: {
-        withdrawal_otp: otp,
-        withdrawal_otp_exp: expiresAt,
-      },
-    });
+    this.failedOtpAttempts.delete(profileId);
 
     return {
       otp,
@@ -235,13 +308,13 @@ export class PrismaNodesRepository implements NodesRepository {
     };
   }
 
-  async getClientPendingOrders(profileId: string, nodeId: string): Promise<any[]> {
+  async getClientPendingOrders(profileId: string, nodeId?: string): Promise<any[]> {
     const orders = await this.prisma.group_orders.findMany({
       where: {
         profile_id: profileId,
         status: 'CONFIRMED',
         buy_groups: {
-          node_id: nodeId,
+          ...(nodeId ? { node_id: nodeId } : {}),
           status: 'READY_FOR_PICKUP',
         },
       },
@@ -249,6 +322,7 @@ export class PrismaNodesRepository implements NodesRepository {
         buy_groups: {
           include: {
             productos: true,
+            nodos: true,
           },
         },
       },
@@ -260,7 +334,65 @@ export class PrismaNodesRepository implements NodesRepository {
       quantity: o.quantity,
       unitPrice: Number(o.unit_price),
       status: o.status,
+      nodeId: o.buy_groups.node_id,
+      nodeName: o.buy_groups.nodos?.name,
     }));
+  }
+
+  async getReadyOrdersForNode(nodeId?: string): Promise<any[]> {
+    const orders = await this.prisma.group_orders.findMany({
+      where: {
+        status: 'CONFIRMED',
+        buy_groups: {
+          ...(nodeId ? { node_id: nodeId } : {}),
+          status: 'READY_FOR_PICKUP',
+        },
+      },
+      include: {
+        profiles: {
+          select: {
+            id: true,
+            first_name: true,
+            last_name: true,
+            email: true,
+          },
+        },
+        buy_groups: {
+          include: {
+            productos: true,
+            nodos: true,
+          },
+        },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    const grouped = new Map<string, any>();
+    for (const order of orders) {
+      if (!order.profiles) continue;
+      const existing = grouped.get(order.profile_id);
+      const item = {
+        id: order.id,
+        productName: order.buy_groups.productos.name,
+        quantity: order.quantity,
+        unitPrice: Number(order.unit_price),
+        status: order.status,
+        nodeId: order.buy_groups.node_id,
+        nodeName: order.buy_groups.nodos?.name,
+      };
+      if (existing) {
+        existing.orders.push(item);
+      } else {
+        grouped.set(order.profile_id, {
+          profileId: order.profiles.id,
+          fullName: `${order.profiles.first_name || ''} ${order.profiles.last_name || ''}`.trim() || 'Vecino',
+          email: order.profiles.email,
+          orders: [item],
+        });
+      }
+    }
+
+    return Array.from(grouped.values());
   }
 
   async confirmDelivery(
@@ -268,72 +400,140 @@ export class PrismaNodesRepository implements NodesRepository {
     otp: string,
     orderIds: string[],
     nodeManagerProfileId: string,
+    callerRole: string = 'NODO',
   ): Promise<any> {
+    if (!orderIds || orderIds.length === 0) {
+      throw new BadRequestException('Debés seleccionar al menos una orden para entregar.');
+    }
+
     const client = await this.prisma.profiles.findUnique({
       where: { id: profileId },
+      select: {
+        id: true,
+        email: true,
+        withdrawal_otp: true,
+        withdrawal_otp_exp: true,
+      },
     });
 
     if (!client) {
       throw new NotFoundException('Cliente no encontrado.');
     }
 
-    console.log('[DEBUG confirmDelivery] Input ProfileId:', profileId);
-    console.log('[DEBUG confirmDelivery] Input OTP:', otp);
-    console.log('[DEBUG confirmDelivery] DB ProfileId:', client?.id);
-    console.log('[DEBUG confirmDelivery] DB OTP:', client?.withdrawal_otp);
-    console.log('[DEBUG confirmDelivery] DB OTP Exp:', client?.withdrawal_otp_exp);
-
-    if (!client.withdrawal_otp || client.withdrawal_otp !== otp) {
-      throw new UnauthorizedException('Código PIN inválido.');
+    if (!client.withdrawal_otp || !client.withdrawal_otp_exp) {
+      throw new UnauthorizedException('No hay un código PIN activo. Solicitá uno nuevo.');
     }
 
-    if (client.withdrawal_otp_exp && new Date() > new Date(client.withdrawal_otp_exp)) {
+    if (new Date() > new Date(client.withdrawal_otp_exp)) {
+      await this.prisma.profiles.update({
+        where: { id: profileId },
+        data: { withdrawal_otp: null, withdrawal_otp_exp: null },
+        select: { id: true },
+      });
+      this.failedOtpAttempts.delete(profileId);
       throw new UnauthorizedException('Código PIN expirado.');
     }
 
-    // Buscar las órdenes afectadas para conocer a qué bultos pertenecen y sus productos
-    const affectedOrders = await this.prisma.group_orders.findMany({
-      where: { id: { in: orderIds } },
-      include: {
-        buy_groups: {
-          include: {
-            productos: true,
+    if (!this.verifyOtpHash(profileId, otp, client.withdrawal_otp)) {
+      const attempts = (this.failedOtpAttempts.get(profileId) ?? 0) + 1;
+      if (attempts >= MAX_OTP_ATTEMPTS) {
+        await this.prisma.profiles.update({
+          where: { id: profileId },
+          data: { withdrawal_otp: null, withdrawal_otp_exp: null },
+          select: { id: true },
+        });
+        this.failedOtpAttempts.delete(profileId);
+        throw new BadRequestException(
+          'Demasiados intentos fallidos. Solicitá un nuevo PIN de retiro.',
+        );
+      }
+      this.failedOtpAttempts.set(profileId, attempts);
+      throw new UnauthorizedException('Código PIN inválido.');
+    }
+
+    let coordinatorNodeId: string | undefined;
+    if (callerRole === 'NODO') {
+      const resolvedNodeId = await this.getCoordinatorNodeId(nodeManagerProfileId);
+      if (!resolvedNodeId) {
+        throw new ForbiddenException(
+          'El Coordinador de Nodo no posee un nodo asignado en su perfil.',
+        );
+      }
+      coordinatorNodeId = resolvedNodeId;
+    }
+
+    const uniqueOrderIds = [...new Set(orderIds)];
+
+    const affectedOrders = await this.prisma.$transaction(async (tx) => {
+      const validOrders = await tx.group_orders.findMany({
+        where: {
+          id: { in: uniqueOrderIds },
+          profile_id: profileId,
+          status: 'CONFIRMED',
+          buy_groups: {
+            status: 'READY_FOR_PICKUP',
+            ...(coordinatorNodeId ? { node_id: coordinatorNodeId } : {}),
           },
         },
-      },
-    });
-
-    const uniqueGroupIds = [...new Set(affectedOrders.map((o) => o.group_id))];
-
-    // Ejecutar transacción ACID de base de datos
-    const transactionResult = await this.prisma.$transaction(async (tx) => {
-      // 1. Marcar órdenes individuales como FINALIZED
-      await tx.group_orders.updateMany({
-        where: { id: { in: orderIds } },
-        data: { status: 'FINALIZED' },
+        include: {
+          buy_groups: {
+            include: {
+              productos: true,
+            },
+          },
+        },
       });
 
-      // 2. Limpiar el OTP del cliente
-      await tx.profiles.update({
-        where: { id: profileId },
+      if (validOrders.length !== uniqueOrderIds.length) {
+        throw new ForbiddenException(
+          'Una o más órdenes no son válidas, no pertenecen al cliente o nodo, o no están listas para retiro.',
+        );
+      }
+
+      const consumedOtp = await tx.profiles.updateMany({
+        where: {
+          id: profileId,
+          withdrawal_otp: client.withdrawal_otp,
+        },
         data: {
           withdrawal_otp: null,
           withdrawal_otp_exp: null,
         },
       });
 
-      // 3. Verificar si el bulto padre de cada orden debe transicionar a FINALIZED
+      if (consumedOtp.count !== 1) {
+        throw new UnauthorizedException('El código PIN ya fue utilizado o expiró.');
+      }
+
+      const updatedOrders = await tx.group_orders.updateMany({
+        where: {
+          id: { in: uniqueOrderIds },
+          profile_id: profileId,
+          status: 'CONFIRMED',
+        },
+        data: { status: 'FINALIZED' },
+      });
+
+      if (updatedOrders.count !== uniqueOrderIds.length) {
+        throw new BadRequestException(
+          'Una o más órdenes ya fueron entregadas o modificadas simultáneamente.',
+        );
+      }
+
+      const uniqueGroupIds = [...new Set(validOrders.map((o) => o.group_id))];
       for (const groupId of uniqueGroupIds) {
         const activeOrders = await tx.group_orders.findMany({
           where: {
             group_id: groupId,
             status: { not: 'CANCELLED' },
           },
+          select: { status: true },
         });
 
-        const allFinalized = activeOrders.every((o) => o.status === 'FINALIZED');
+        const allFinalized =
+          activeOrders.length > 0 && activeOrders.every((o) => o.status === 'FINALIZED');
 
-        if (allFinalized && activeOrders.length > 0) {
+        if (allFinalized) {
           await tx.buy_groups.update({
             where: { id: groupId },
             data: {
@@ -344,11 +544,14 @@ export class PrismaNodesRepository implements NodesRepository {
         }
       }
 
-      return { success: true, message: 'Entrega confirmada exitosamente.' };
+      return validOrders;
     });
 
-    // Enviar notificaciones de entrega exitosa por email fuera de la transacción para cada producto retirado
-    const uniqueProducts = [...new Set(affectedOrders.map(o => o.buy_groups?.productos?.name).filter(Boolean))];
+    this.failedOtpAttempts.delete(profileId);
+
+    const uniqueProducts = [
+      ...new Set(affectedOrders.map((o) => o.buy_groups?.productos?.name).filter(Boolean)),
+    ];
     for (const productName of uniqueProducts) {
       if (client.email) {
         this.eventEmitter.emit('buyGroup.retrieved', {
@@ -358,7 +561,6 @@ export class PrismaNodesRepository implements NodesRepository {
       }
     }
 
-    return transactionResult;
+    return { success: true, message: 'Entrega confirmada exitosamente.' };
   }
 }
-

@@ -15,7 +15,7 @@ import {
 @ApiTags('profiles')
 @Controller('profiles')
 export class ProfilesController {
-  constructor(private readonly profilesService: ProfilesService) { }
+  constructor(private readonly profilesService: ProfilesService) {}
 
   @Get('me')
   @ApiBearerAuth()
@@ -46,14 +46,18 @@ export class ProfilesController {
     @Req() req: any,
     @Body() updateProfileDto: UpdateProfileDto,
   ) {
-    return this.profilesService.updateProfile(req.user.id, updateProfileDto);
+    return this.profilesService.updateProfile(
+      req.user.id,
+      updateProfileDto,
+      req.user.role,
+    );
   }
 
   @Post('me/delete-account')
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CLIENTE', 'NODO')
-  @ApiOperation({ summary: "Request account deletion (Ley 25.326)" })
+  @ApiOperation({ summary: 'Request account deletion (Ley 25.326)' })
   @ApiResponse({
     status: 200,
     description: 'The account deletion request has been successfully processed.',
@@ -85,7 +89,7 @@ export class ProfilesController {
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CLIENTE')
-  @ApiOperation({ summary: "Save a new card for the current user" })
+  @ApiOperation({ summary: 'Save a new card for the current user' })
   @ApiResponse({
     status: 201,
     description: 'The card has been successfully saved.',
@@ -103,7 +107,7 @@ export class ProfilesController {
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CLIENTE')
-  @ApiOperation({ summary: "Delete a saved card" })
+  @ApiOperation({ summary: 'Delete a saved card' })
   @ApiResponse({
     status: 200,
     description: 'The card has been successfully deleted.',
@@ -135,14 +139,14 @@ export class ProfilesController {
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'NODO')
-  @ApiOperation({ summary: "Get profile by ID (Admin or Node only)" })
+  @ApiOperation({ summary: 'Get profile by ID (Admin or Node only)' })
   @ApiResponse({
     status: 200,
     description: 'The profile has been successfully retrieved by ID.',
   })
   @ApiResponse({ status: 401, description: 'Unauthorized.' })
   @ApiResponse({ status: 403, description: 'Forbidden.' })
-  async getProfileById(@Param('id') id: string) {
-    return this.profilesService.getProfile(id);
+  async getProfileById(@Req() req: any, @Param('id') id: string) {
+    return this.profilesService.getProfileForCaller(id, req.user.id, req.user.role);
   }
 }

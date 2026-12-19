@@ -1,3 +1,12 @@
+export function escapeHtml(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export const getBuyGroupConsolidatedTemplate = (productName: string) => `
 <!DOCTYPE html>
 <html lang="es">
@@ -94,7 +103,7 @@ export const getBuyGroupConsolidatedTemplate = (productName: string) => `
 <body>
   <div class="email-wrapper">
     <div class="email-header">
-      <h1 class="logo">REDE<span>COS</span></h1>
+      <h1 class="logo">REDE<span>CO</span></h1>
     </div>
     <div class="email-body">
       <h2 class="title">¡Compra colectiva completada! 🎉</h2>
@@ -104,7 +113,7 @@ export const getBuyGroupConsolidatedTemplate = (productName: string) => `
       
       <div class="product-box">
         <div class="product-box-label">Grupo de compra para</div>
-        <div class="product-box-name">${productName}</div>
+        <div class="product-box-name">${escapeHtml(productName)}</div>
       </div>
       
       <p class="text">
@@ -219,7 +228,7 @@ export const getBuyGroupShippedTemplate = (productName: string) => `
 <body>
   <div class="email-wrapper">
     <div class="email-header">
-      <h1 class="logo">REDE<span>COS</span></h1>
+      <h1 class="logo">REDE<span>CO</span></h1>
     </div>
     <div class="email-body">
       <h2 class="title">¡Tu compra está en camino! 🚚</h2>
@@ -229,7 +238,7 @@ export const getBuyGroupShippedTemplate = (productName: string) => `
       
       <div class="product-box">
         <div class="product-box-label">Compra en tránsito</div>
-        <div class="product-box-name">${productName}</div>
+        <div class="product-box-name">${escapeHtml(productName)}</div>
       </div>
       
       <p class="text">
@@ -376,7 +385,7 @@ export const getBuyGroupReadyForPickupTemplate = (productName: string) => `
 <body>
   <div class="email-wrapper">
     <div class="email-header">
-      <h1 class="logo">REDE<span>COS</span></h1>
+      <h1 class="logo">REDE<span>CO</span></h1>
     </div>
     <div class="email-body">
       <h2 class="title">¡Tu producto llegó al nodo! 📍</h2>
@@ -386,12 +395,12 @@ export const getBuyGroupReadyForPickupTemplate = (productName: string) => `
 
       <div class="product-box">
         <div class="product-box-label">Listo para retirar</div>
-        <div class="product-box-name">${productName}</div>
+        <div class="product-box-name">${escapeHtml(productName)}</div>
       </div>
 
       <p class="text">
         Para retirar tu compra, recordá llevar tu celular y abrir la aplicación para mostrarle tu <strong>Código
-          QR</strong> al Gestor del Nodo. Luego, el gestor te solicitará tu <strong>PIN de seguridad de 4
+          QR</strong> al Gestor del Nodo. Luego, el gestor te solicitará tu <strong>PIN de seguridad de 6
           dígitos</strong> para confirmar la entrega de tus productos.
       </p>
     </div>
@@ -504,7 +513,7 @@ export const getBuyGroupRetrievedTemplate = (productName: string) => `
 <body>
   <div class="email-wrapper">
     <div class="email-header">
-      <h1 class="logo">REDE<span>COS</span></h1>
+      <h1 class="logo">REDE<span>CO</span></h1>
     </div>
     <div class="email-body">
       <h2 class="title">¡Entrega exitosa! ✅</h2>
@@ -515,7 +524,7 @@ export const getBuyGroupRetrievedTemplate = (productName: string) => `
       
       <div class="product-box">
         <div class="product-box-label">Compra retirada</div>
-        <div class="product-box-name">${productName}</div>
+        <div class="product-box-name">${escapeHtml(productName)}</div>
       </div>
       
       <p class="text">
@@ -630,7 +639,7 @@ export const getBuyGroupCancelledTemplate = (productName: string) => `
 <body>
   <div class="email-wrapper">
     <div class="email-header">
-      <h1 class="logo">REDE<span>COS</span></h1>
+      <h1 class="logo">REDE<span>CO</span></h1>
     </div>
     <div class="email-body">
       <h2 class="title">Compra colectiva no completada ❌</h2>
@@ -640,7 +649,7 @@ export const getBuyGroupCancelledTemplate = (productName: string) => `
       
       <div class="product-box">
         <div class="product-box-label">Compra cancelada</div>
-        <div class="product-box-name">${productName}</div>
+        <div class="product-box-name">${escapeHtml(productName)}</div>
       </div>
       
       <p class="text">

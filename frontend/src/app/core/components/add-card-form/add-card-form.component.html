@@ -1,4 +1,4 @@
-<div class="flex flex-col gap-4 max-w-[450px] mx-auto pb-6">
+<form [formGroup]="cardForm" (ngSubmit)="saveNewCard()" class="flex flex-col gap-4 max-w-[450px] mx-auto pb-6">
 
   <!-- Tarjeta Virtual Estética -->
   <div
@@ -23,18 +23,18 @@
     </div>
   </div>
 
-  <!-- Formulario -->
+  <!-- Formulario Reactivo -->
   <div class="flex flex-col gap-3">
     <div>
       <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Nombre en la tarjeta</label>
-      <input type="text" [(ngModel)]="cardholderName"
+      <input type="text" formControlName="cardholderName"
         class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
         placeholder="Juan Pérez" />
     </div>
 
     <div>
       <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Número de tarjeta</label>
-      <input type="text" [(ngModel)]="cardNumber" (input)="onCardNumberInput($event)" maxlength="19"
+      <input type="text" formControlName="cardNumber" (input)="onCardNumberInput($event)" maxlength="19"
         inputmode="numeric"
         class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
         placeholder="4517 6000 0000 0000" />
@@ -43,13 +43,13 @@
     <div class="grid grid-cols-3 gap-2">
       <div class="col-span-2">
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Vencimiento</label>
-        <input type="text" [(ngModel)]="cardExpiration" (input)="onCardExpirationInput($event)" maxlength="5"
+        <input type="text" formControlName="cardExpiration" (input)="onCardExpirationInput($event)" maxlength="5"
           placeholder="MM/AA" inputmode="numeric"
           class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all" />
       </div>
       <div>
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">CVV</label>
-        <input type="password" [(ngModel)]="securityCode" (input)="onCvvInput($event)" maxlength="4" placeholder="123"
+        <input type="password" formControlName="securityCode" (input)="onCvvInput($event)" maxlength="4" placeholder="123"
           inputmode="numeric"
           class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all" />
       </div>
@@ -58,7 +58,7 @@
     <div class="grid grid-cols-3 gap-2">
       <div class="col-span-1">
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Doc. Tipo</label>
-        <select [(ngModel)]="docType"
+        <select formControlName="docType"
           class="w-full h-10 px-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all">
           <option value="DNI">DNI</option>
           <option value="CI">CI</option>
@@ -68,7 +68,7 @@
       </div>
       <div class="col-span-2">
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Nro de Documento</label>
-        <input type="text" [(ngModel)]="docNumber" (input)="onDocNumberInput($event)" inputmode="numeric"
+        <input type="text" formControlName="docNumber" (input)="onDocNumberInput($event)" inputmode="numeric"
           class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
           placeholder="35123456" />
       </div>
@@ -76,7 +76,7 @@
 
     <div>
       <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Email del pagador</label>
-      <input type="email" [(ngModel)]="cardholderEmail"
+      <input type="email" formControlName="cardholderEmail"
         class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
         placeholder="juan@ejemplo.com" />
     </div>
@@ -88,9 +88,8 @@
     }
   </div>
 
-  <ion-button expand="block" [disabled]="isSavingCard()"
-    class="[--background:#006b4d] [--background-hover:#00543c] [--color:#ffffff] font-bold text-xs h-12 m-0 rounded-xl mt-2"
-    (click)="saveNewCard()">
+  <ion-button type="submit" expand="block" [disabled]="isSavingCard()"
+    class="[--background:#006b4d] [--background-hover:#00543c] [--color:#ffffff] font-bold text-xs h-12 m-0 rounded-xl mt-2">
     @if (!isSavingCard()) {
     <span>Guardar Tarjeta</span>
     }
@@ -99,4 +98,4 @@
     }
   </ion-button>
 
-</div>
+</form>

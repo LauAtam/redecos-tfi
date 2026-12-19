@@ -1,5 +1,5 @@
 import { Component, OnInit, OnChanges, SimpleChanges, Input, inject, signal } from '@angular/core';
-import { CommonModule, CurrencyPipe } from '@angular/common';
+import { CurrencyPipe } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { IonIcon, IonSpinner } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -14,7 +14,6 @@ import { ProductModalComponent } from '../../../core/components/product-modal/pr
   styleUrls: ['./groups-tab.component.scss'],
   standalone: true,
   imports: [
-    CommonModule,
     CurrencyPipe,
     RouterModule,
     IonIcon,

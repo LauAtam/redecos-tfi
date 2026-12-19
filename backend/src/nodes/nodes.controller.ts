@@ -6,11 +6,12 @@ import {
   Patch,
   Param,
   Delete,
+  Query,
   UseGuards,
   Req,
   ForbiddenException,
-  BadRequestException,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { NodesService } from './nodes.service';
 import { CreateNodeDto } from './dto/create-node.dto';
 import { UpdateNodeDto } from './dto/update-node.dto';
@@ -23,21 +24,62 @@ import {
   ApiTags,
   ApiResponse,
 } from '@nestjs/swagger';
-import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('nodes')
 @Controller('nodes')
 export class NodesController {
-  constructor(
-    private readonly nodesService: NodesService,
-    private readonly prisma: PrismaService,
-  ) { }
+  constructor(private readonly nodesService: NodesService) {}
 
   @Get()
   @ApiOperation({ summary: 'Get all withdrawal nodes' })
   @ApiResponse({ status: 200, description: 'Return all nodes.' })
   findAll() {
     return this.nodesService.findAll();
+  }
+
+  @Get('ready-orders')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'NODO')
+  @ApiOperation({ summary: 'Listar clientes con pedidos listos para retirar en el nodo' })
+  async getReadyOrders(@Req() req: any, @Query('nodeId') nodeId?: string) {
+    let targetNodeId = nodeId;
+    if (req.user.role === 'NODO') {
+      const coordinatorNodeId = await this.nodesService.getCoordinatorNodeId(req.user.id);
+      if (!coordinatorNodeId) {
+        throw new ForbiddenException(
+          'El Coordinador de Nodo no posee un nodo asignado en su perfil.',
+        );
+      }
+      targetNodeId = coordinatorNodeId;
+    }
+
+    return this.nodesService.getReadyOrdersForNode(targetNodeId);
+  }
+
+  @Get('client-orders/:profileId')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles('ADMIN', 'NODO')
+  @ApiOperation({ summary: 'Obtener pedidos listos para retirar de un cliente en el nodo del coordinador' })
+  async getClientPendingOrders(
+    @Req() req: any,
+    @Param('profileId') profileId: string,
+    @Query('nodeId') nodeId?: string,
+  ) {
+    let targetNodeId: string | undefined = nodeId;
+
+    if (req.user.role === 'NODO') {
+      const coordinatorNodeId = await this.nodesService.getCoordinatorNodeId(req.user.id);
+      if (!coordinatorNodeId) {
+        throw new ForbiddenException(
+          'El Coordinador de Nodo no posee un nodo asignado en su perfil.',
+        );
+      }
+      targetNodeId = coordinatorNodeId;
+    }
+
+    return this.nodesService.getClientPendingOrders(profileId, targetNodeId);
   }
 
   @Get(':id')
@@ -90,22 +132,20 @@ export class NodesController {
     let targetNodeId = id;
 
     if (req.user.role === 'NODO') {
-      const profile = await this.prisma.profiles.findUnique({
-        where: { id: req.user.id },
-        select: { default_node_id: true },
-      });
-
-      if (!profile || !profile.default_node_id) {
-        throw new ForbiddenException('El Coordinador de Nodo no posee un nodo asignado en su perfil.');
+      const coordinatorNodeId = await this.nodesService.getCoordinatorNodeId(req.user.id);
+      if (!coordinatorNodeId) {
+        throw new ForbiddenException(
+          'El Coordinador de Nodo no posee un nodo asignado en su perfil.',
+        );
       }
-
-      targetNodeId = profile.default_node_id;
+      targetNodeId = coordinatorNodeId;
     }
 
     return this.nodesService.getDashboardStats(targetNodeId);
   }
 
   @Post('generate-withdrawal-otp')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'CLIENTE')
@@ -114,41 +154,8 @@ export class NodesController {
     return this.nodesService.generateWithdrawalOtp(req.user.id);
   }
 
-  @Get('client-orders/:profileId')
-  @ApiBearerAuth()
-  @UseGuards(RolesGuard)
-  @Roles('ADMIN', 'NODO')
-  @ApiOperation({ summary: 'Obtener pedidos listos para retirar de un cliente en el nodo del coordinador' })
-  async getClientPendingOrders(@Req() req: any, @Param('profileId') profileId: string) {
-    let targetNodeId: string | null = null;
-
-    if (req.user.role === 'NODO') {
-      const profile = await this.prisma.profiles.findUnique({
-        where: { id: req.user.id },
-        select: { default_node_id: true },
-      });
-
-      if (!profile || !profile.default_node_id) {
-        throw new ForbiddenException('El Coordinador de Nodo no posee un nodo asignado en su perfil.');
-      }
-
-      targetNodeId = profile.default_node_id;
-    } else {
-      const clientProfile = await this.prisma.profiles.findUnique({
-        where: { id: profileId },
-        select: { default_node_id: true },
-      });
-      targetNodeId = clientProfile?.default_node_id ?? null;
-    }
-
-    if (!targetNodeId) {
-      throw new BadRequestException('No se pudo determinar el nodo de retiro.');
-    }
-
-    return this.nodesService.getClientPendingOrders(profileId, targetNodeId);
-  }
-
   @Post('confirm-delivery')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'NODO')
@@ -159,6 +166,7 @@ export class NodesController {
       confirmDeliveryDto.otp,
       confirmDeliveryDto.orderIds,
       req.user.id,
+      req.user.role,
     );
   }
 }

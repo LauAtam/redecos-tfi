@@ -9,6 +9,15 @@ export class AppService {
     return 'Hello World!';
   }
 
+  async checkReadiness(): Promise<boolean> {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async getAdminDashboardStats() {
     const [totalProductos, totalNodos] = await Promise.all([
       this.prisma.productos.count(),
@@ -17,7 +26,7 @@ export class AppService {
 
     const orders = await this.prisma.group_orders.findMany({
       where: {
-        status: { not: 'CANCELLED' },
+        status: { in: ['CONFIRMED', 'FINALIZED'] },
       },
       include: {
         buy_groups: {
@@ -55,7 +64,7 @@ export class AppService {
 
       const retailPrice = Number(order.buy_groups.productos.retail_price || 0);
       const bulkPrice = Number(order.unit_price);
-      const savingPerUnit = retailPrice > bulkPrice ? (retailPrice - bulkPrice) : (bulkPrice * 0.25);
+      const savingPerUnit = retailPrice > bulkPrice ? retailPrice - bulkPrice : 0;
       const savingsAmount = Number(order.quantity) * savingPerUnit;
       totalSavings += savingsAmount;
 

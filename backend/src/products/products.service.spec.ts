@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProductsService } from './products.service';
 import { ProductsRepository } from './interfaces/products-repository.interface';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 describe('ProductsService', () => {
   let service: ProductsService;
@@ -13,6 +13,7 @@ describe('ProductsService', () => {
     update: jest.fn(),
     remove: jest.fn(),
     findCategories: jest.fn(),
+    bulkUpsert: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -95,6 +96,61 @@ describe('ProductsService', () => {
 
       expect(await service.findCategories()).toBe(result);
       expect(mockProductsRepository.findCategories).toHaveBeenCalled();
+    });
+  });
+
+  describe('image URL & CSV validation', () => {
+    it('should reject javascript: image URLs on product create', async () => {
+      await expect(
+        service.create({
+          name: 'Malicious',
+          price: 100,
+          bulk_size: 2,
+          image_url: 'javascript:alert(1)',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject CSV missing required columns', async () => {
+      const buf = Buffer.from('Categoria,Nombre\nAlmacen,Yerba\n', 'utf-8');
+      await expect(service.importFromCsv(buf)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject CSV with negative price or invalid stock', async () => {
+      const buf = Buffer.from(
+        'Nombre_Producto,Precio_Mayorista,Tamano_Bulto,Stock\nYerba,-10,2,5\n',
+        'utf-8',
+      );
+      await expect(service.importFromCsv(buf)).rejects.toThrow(BadRequestException);
+
+      const badStockBuf = Buffer.from(
+        'Nombre_Producto,Precio_Mayorista,Tamano_Bulto,Stock\nYerba,100,2,-1\n',
+        'utf-8',
+      );
+      await expect(service.importFromCsv(badStockBuf)).rejects.toThrow(BadRequestException);
+    });
+
+    it('should parse valid CSV rows and delegate to bulkUpsert', async () => {
+      const buf = Buffer.from(
+        'Categoria,Nombre_Producto,Precio_Mayorista,Tamano_Bulto,URL_Imagen,Precio_Minorista,Stock\nAlmacen,Yerba 1kg,2500,4,https://cdn.example.com/yerba.jpg,3200,10\n',
+        'utf-8',
+      );
+      mockProductsRepository.bulkUpsert.mockResolvedValueOnce({ importedCount: 1, categoriesCreated: 1 });
+
+      const res = await service.importFromCsv(buf);
+      expect(res).toEqual({ importedCount: 1, categoriesCreated: 1 });
+      expect(mockProductsRepository.bulkUpsert).toHaveBeenCalledWith([
+        {
+          category: 'Almacen',
+          name: 'Yerba 1kg',
+          description: null,
+          price: 2500,
+          bulk_size: 4,
+          image_url: 'https://cdn.example.com/yerba.jpg',
+          retail_price: 3200,
+          stock: 10,
+        },
+      ]);
     });
   });
 });

@@ -23,12 +23,19 @@ export class BuyGroupsService {
     return await this.buyGroupsRepository.findFiltered(filters);
   }
 
-  async updateStatus(id: string, status: string) {
-    return await this.buyGroupsRepository.updateStatus(id, status);
+  async getCoordinatorNodeId(userId: string): Promise<string | null> {
+    return await this.buyGroupsRepository.getCoordinatorNodeId(userId);
+  }
+
+  async getGroupNodeId(groupId: string): Promise<string | null> {
+    return await this.buyGroupsRepository.getGroupNodeId(groupId);
+  }
+
+  async updateStatus(id: string, status: string, callerRole?: string, callerId?: string) {
+    return await this.buyGroupsRepository.updateStatus(id, status, callerRole, callerId);
   }
 
   async consolidateGroups(userId: string, userRole: string, dto: ConsolidateGroupsDto) {
     return await this.buyGroupsRepository.consolidateGroups(userId, userRole, dto);
   }
 }
-

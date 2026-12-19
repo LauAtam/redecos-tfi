@@ -1,13 +1,8 @@
 import { Component, OnInit, ViewChild, ElementRef, inject } from '@angular/core';
-import { CommonModule, CurrencyPipe } from '@angular/common';
-import { RouterModule } from '@angular/router';
+import { CurrencyPipe } from '@angular/common';
 import {
   IonContent,
   IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
-  IonBackButton,
   IonCard,
   IonIcon,
   IonSpinner,
@@ -20,6 +15,9 @@ import {
   statsChartOutline,
   pieChartOutline,
   trendingUpOutline,
+  businessOutline,
+  alertCircleOutline,
+  refreshOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { Chart } from 'chart.js/auto';
@@ -31,14 +29,8 @@ import { HeaderComponent } from '../../../core/components/header/header.componen
   styleUrls: ['./nodo-estadisticas.page.scss'],
   standalone: true,
   imports: [
-    CommonModule,
-    RouterModule,
     IonContent,
     IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
-    IonBackButton,
     IonCard,
     IonIcon,
     IonSpinner,
@@ -74,6 +66,9 @@ export class NodoEstadisticasPage implements OnInit {
       statsChartOutline,
       pieChartOutline,
       trendingUpOutline,
+      businessOutline,
+      alertCircleOutline,
+      refreshOutline,
     });
   }
 

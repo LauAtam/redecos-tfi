@@ -1,5 +1,4 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import {
   IonContent,
@@ -26,7 +25,6 @@ import { HeaderComponent } from '../../core/components/header/header.component';
   styleUrls: ['./select-node.page.scss'],
   standalone: true,
   imports: [
-    FormsModule,
     RouterModule,
     HeaderComponent,
     IonContent,
@@ -148,7 +146,11 @@ export class SelectNodePage implements OnInit, OnDestroy {
     }
   }
 
-  onSortChange() {
+  onSortChange(event?: any) {
+    const val = event?.detail?.value;
+    if (val === 'proximity' || val === 'popularity') {
+      this.sortBy = val;
+    }
     this.sortNodos();
   }
 
@@ -251,6 +253,33 @@ export class SelectNodePage implements OnInit, OnDestroy {
     }
   }
 
+  private buildNodePopupElement(nodo: Nodo): HTMLElement {
+    const wrapper = document.createElement('div');
+    wrapper.style.fontFamily = 'inherit';
+    wrapper.style.fontSize = '0.9rem';
+    wrapper.style.padding = '4px';
+
+    const title = document.createElement('div');
+    title.style.margin = '0 0 4px';
+    title.style.color = '#002d4b';
+    title.style.fontWeight = '700';
+    title.textContent = nodo.name || '';
+
+    const addr = document.createElement('div');
+    addr.style.margin = '0 0 4px';
+    addr.style.color = '#475569';
+    addr.textContent = nodo.address || '';
+
+    const count = document.createElement('small');
+    count.style.color = '#64748b';
+    count.textContent = `${nodo.participants_count || 0} participantes`;
+
+    wrapper.appendChild(title);
+    wrapper.appendChild(addr);
+    wrapper.appendChild(count);
+    return wrapper;
+  }
+
   refreshMapMarkers() {
     if (!this.map) return;
 
@@ -265,13 +294,7 @@ export class SelectNodePage implements OnInit, OnDestroy {
       if (nodo.latitude && nodo.longitude) {
         const marker = L.marker([nodo.latitude, nodo.longitude], { icon: this.customMarkerIcon })
           .addTo(this.map!)
-          .bindPopup(`
-            <div style="font-family: inherit; font-size: 0.9rem; padding: 4px;">
-              <h4 style="margin: 0 0 4px; color: #002d4b; font-weight: 700;">${nodo.name}</h4>
-              <p style="margin: 0 0 4px; color: #475569;">${nodo.address}</p>
-              <small style="color: #64748b;">${nodo.participants_count || 0} participantes</small>
-            </div>
-          `);
+          .bindPopup(this.buildNodePopupElement(nodo));
         this.markers.push(marker);
       }
     });

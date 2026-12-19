@@ -4,24 +4,30 @@
 </ion-header>
 
 <ion-content class="[--background:#f8fafc] ion-padding">
-  <div class="max-w-[600px] mx-auto py-2 px-1">
+  <div class="max-w-5xl mx-auto py-3 px-2 md:px-4">
 
     <!-- PESTAÑA 1: GRUPOS DE COMPRA ACTIVOS -->
-    <div *ngIf="currentTab() === 'groups'">
+    @if (currentTab() === 'groups') {
+    <div>
       <app-groups-tab [activeNode]="activeNode" [isLoadingNode]="isLoadingNode">
       </app-groups-tab>
     </div>
+    }
 
     <!-- PESTAÑA 2: PRODUCTOS DISPONIBLES PARA CREAR GRUPOS -->
-    <div *ngIf="currentTab() === 'products'">
+    @if (currentTab() === 'products') {
+    <div>
       <app-catalog-tab [activeNode]="activeNode"></app-catalog-tab>
     </div>
+    }
 
     <!-- PESTAÑA 3: CONFIGURACIÓN / MI CUENTA -->
-    <div *ngIf="currentTab() === 'config'">
+    @if (currentTab() === 'config') {
+    <div>
       <app-account-tab [activeNode]="activeNode" [userEmail]="userEmail" [userName]="userName" (logout)="logout()">
       </app-account-tab>
     </div>
+    }
   </div>
 </ion-content>
 

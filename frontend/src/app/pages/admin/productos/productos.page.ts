@@ -188,6 +188,7 @@ export class ProductosPage implements OnInit, OnDestroy {
       categoryId: this.selectedCategoryId || undefined,
       page: this.currentPage,
       limit: this.limit,
+      onlyWithStock: false,
     });
 
     if (!append) {

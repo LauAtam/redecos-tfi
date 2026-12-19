@@ -92,13 +92,21 @@ export class RegisterPage {
     const password = control.get('password');
     const confirmPassword = control.get('confirmPassword');
 
-    if (
-      password &&
-      confirmPassword &&
-      password.value !== confirmPassword.value
-    ) {
-      confirmPassword.setErrors({ passwordMismatch: true });
+    if (!password || !confirmPassword) {
+      return null;
+    }
+
+    const existingErrors = confirmPassword.errors ? { ...confirmPassword.errors } : {};
+
+    if (password.value !== confirmPassword.value) {
+      existingErrors['passwordMismatch'] = true;
+      confirmPassword.setErrors(existingErrors);
       return { passwordMismatch: true };
+    }
+
+    if (existingErrors['passwordMismatch']) {
+      delete existingErrors['passwordMismatch'];
+      confirmPassword.setErrors(Object.keys(existingErrors).length > 0 ? existingErrors : null);
     }
 
     return null;

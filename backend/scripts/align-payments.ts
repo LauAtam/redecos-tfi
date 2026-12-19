@@ -47,6 +47,7 @@ async function bootstrap() {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
+        signal: AbortSignal.timeout(15000),
       });
 
       if (!response.ok) {
@@ -102,7 +103,7 @@ async function bootstrap() {
       }
     }
     else if (mpStatus === 'approved') {
-      if (order.buy_groups.status === 'COMPLETED') {
+      if (['COMPLETED', 'PROCESSING_ORDER', 'SHIPPED', 'READY_FOR_PICKUP', 'FINALIZED'].includes(order.buy_groups.status)) {
         console.log(`    ⚠️ El pago ya está capturado en MP pero figuraba como PAYMENT_HELD en DB. Sincronizando a CONFIRMED...`);
         await prisma.group_orders.update({
           where: { id: order.id },
@@ -117,7 +118,9 @@ async function bootstrap() {
             headers: {
               Authorization: `Bearer ${accessToken}`,
               'Content-Type': 'application/json',
+              'X-Idempotency-Key': `align-refund-${order.id}`,
             },
+            signal: AbortSignal.timeout(15000),
           });
           if (refundResponse.ok) {
             await prisma.group_orders.update({

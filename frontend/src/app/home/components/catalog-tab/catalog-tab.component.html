@@ -51,7 +51,7 @@
 }
 
 @if (filteredProducts.length > 0) {
-<div class="grid grid-cols-2 gap-3">
+<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
   @for (product of filteredProducts; track product.id) {
   <div (click)="onProductClick(product)"
     class="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col hover:border-[#006b4d] hover:shadow-md transition-all cursor-pointer">

@@ -6,7 +6,16 @@ export abstract class ProfilesRepository {
     updateProfileDto: UpdateProfileDto,
   ): Promise<any>;
 
+  abstract updateCustomerId(userId: string, customerId: string): Promise<void>;
+
   abstract findProfileById(userId: string): Promise<any>;
+
+  abstract findProfileInternalById(userId: string): Promise<any>;
+
+  abstract canNodeAccessClientProfile(
+    coordinatorNodeId: string,
+    targetProfileId: string,
+  ): Promise<boolean>;
 
   abstract addCard(
     userId: string,

@@ -1,21 +1,33 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BuyGroupsController } from './buy-groups.controller';
 import { BuyGroupsService } from './buy-groups.service';
 import { BuyGroupsCronService } from './buy-groups-cron.service';
-import { PrismaService } from '../prisma/prisma.service';
 import { RolesGuard } from '../auth/roles.guard';
 import { Reflector } from '@nestjs/core';
+import { AUTH_TOKEN_VERIFIER } from '../auth/auth-token-verifier.interface';
 
 describe('BuyGroupsController', () => {
   let controller: BuyGroupsController;
   let mockBuyGroupsService: any;
+  let mockCronService: { handleExpiration: jest.Mock };
+  let mockTokenVerifier: { verify: jest.Mock };
 
   beforeEach(async () => {
     mockBuyGroupsService = {
       getActiveGroups: jest.fn(),
       joinOrCreateGroup: jest.fn(),
       getMyOrders: jest.fn(),
+      getCoordinatorNodeId: jest.fn(),
+      getGroupNodeId: jest.fn(),
+      updateStatus: jest.fn(),
+    };
+    mockCronService = {
+      handleExpiration: jest.fn().mockResolvedValue(undefined),
+    };
+    mockTokenVerifier = {
+      verify: jest.fn(),
     };
 
     const mockRolesGuard = {
@@ -27,17 +39,16 @@ describe('BuyGroupsController', () => {
       providers: [
         { provide: BuyGroupsService, useValue: mockBuyGroupsService },
         { provide: Reflector, useValue: new Reflector() },
+        { provide: BuyGroupsCronService, useValue: mockCronService },
         {
-          provide: BuyGroupsCronService,
-          useValue: { handleExpiration: jest.fn() },
-        },
-        {
-          provide: PrismaService,
+          provide: ConfigService,
           useValue: {
-            profiles: { findUnique: jest.fn() },
-            buy_groups: { findUnique: jest.fn() },
+            get: jest.fn((key: string) =>
+              key === 'CRON_SECRET' ? 'super-cron-secret' : undefined,
+            ),
           },
         },
+        { provide: AUTH_TOKEN_VERIFIER, useValue: mockTokenVerifier },
       ],
     })
       .overrideGuard(RolesGuard)
@@ -104,6 +115,33 @@ describe('BuyGroupsController', () => {
 
       expect(mockBuyGroupsService.getMyOrders).toHaveBeenCalledWith('user-1');
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('POST /buy-groups/internal/expire', () => {
+    it('should run expiration with valid X-Cron-Secret header', async () => {
+      const res = await controller.triggerExpiration('super-cron-secret', undefined);
+      expect(mockCronService.handleExpiration).toHaveBeenCalledTimes(1);
+      expect(res.success).toBe(true);
+    });
+
+    it('should throw UnauthorizedException with invalid X-Cron-Secret', async () => {
+      await expect(controller.triggerExpiration('wrong-secret', undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(mockCronService.handleExpiration).not.toHaveBeenCalled();
+    });
+
+    it('should allow ADMIN Bearer JWT and forbid CLIENT Bearer JWT', async () => {
+      mockTokenVerifier.verify.mockResolvedValueOnce({ sub: 'admin-1', role: 'ADMIN' });
+      const res = await controller.triggerExpiration(undefined, 'Bearer admin-jwt');
+      expect(mockCronService.handleExpiration).toHaveBeenCalledTimes(1);
+      expect(res.success).toBe(true);
+
+      mockTokenVerifier.verify.mockResolvedValueOnce({ sub: 'cli-1', role: 'CLIENTE' });
+      await expect(controller.triggerExpiration(undefined, 'Bearer client-jwt')).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 });
