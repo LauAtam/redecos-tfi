@@ -34,18 +34,18 @@ export function configureApp(app: INestApplication): void {
 
       if (configuredOrigins.length > 0) {
         const isAllowed = configuredOrigins.includes(origin);
-        callback(isAllowed ? null : new Error(`Origen no permitido por CORS: ${origin}`), isAllowed);
+        callback(null, isAllowed);
         return;
       }
 
       if (!isProduction) {
         const isLocalDev = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-        callback(isLocalDev ? null : new Error(`Origen no permitido por CORS: ${origin}`), isLocalDev);
+        callback(null, isLocalDev);
         return;
       }
 
-      console.warn(`[CORS] ALLOWED_ORIGINS no está definido en producción; rechazando origen ${origin}`);
-      callback(new Error('Origen no permitido por CORS'), false);
+      console.warn('[CORS] ALLOWED_ORIGINS no está definido en producción; rechazando origen no autorizado.');
+      callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],

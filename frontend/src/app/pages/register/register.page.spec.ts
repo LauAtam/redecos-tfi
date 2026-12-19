@@ -123,22 +123,44 @@ describe('RegisterPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Reenviar código');
   });
 
-  it('should handle OTP verification guard, error, and success navigation', async () => {
+  it('should handle OTP validation, in-flight guards, error, success navigation, and backToForm', async () => {
     component.registeredEmail = 'ana@redeco.test';
+    component.resendMessage = 'stale resend';
 
     await component.onVerifyOtp();
     expect(appFacadeSpy.verifyOtp).not.toHaveBeenCalled();
+    expect(component.otpF['token'].touched).toBeTrue();
+
+    component.otpForm.setValue({ token: '12ab56' });
+    await component.onVerifyOtp();
+    expect(component.otpF['token'].errors?.['pattern']).toBeTruthy();
+    expect(appFacadeSpy.verifyOtp).not.toHaveBeenCalled();
 
     component.otpForm.setValue({ token: '123456' });
+    component.isResending = true;
+    await component.onVerifyOtp();
+    expect(appFacadeSpy.verifyOtp).not.toHaveBeenCalled();
+    component.isResending = false;
+
     appFacadeSpy.verifyOtp.and.resolveTo({
       user: null,
       error: { code: 'auth/bad-request', message: 'Código inválido' },
     });
     await component.onVerifyOtp();
+    expect(component.resendMessage).toBeNull();
     expect(component.errorMessage).toBe('Código inválido');
     expect(component.otpF['token'].value).toBe('123456');
     expect(routerSpy.navigate).not.toHaveBeenCalled();
 
+    component.step = 'verification';
+    component.resendMessage = 'ok';
+    component.backToForm();
+    expect(component.step).toBe('form');
+    expect(component.errorMessage).toBeNull();
+    expect(component.resendMessage).toBeNull();
+    expect(component.otpF['token'].value).toBeNull();
+
+    component.otpForm.setValue({ token: '123456' });
     appFacadeSpy.verifyOtp.and.resolveTo({
       user: {
         id: 'u-1',

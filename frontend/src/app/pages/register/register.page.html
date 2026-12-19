@@ -199,8 +199,8 @@
             @if (otpF['token'].errors?.['required']) {
             <small>El código es obligatorio.</small>
             }
-            @if (otpF['token'].errors?.['minlength'] || otpF['token'].errors?.['maxlength']) {
-            <small>Debe ser de 6 dígitos.</small>
+            @if (otpF['token'].errors?.['pattern']) {
+            <small>Debe ser un código numérico de 6 dígitos.</small>
             }
           </ion-text>
           }
@@ -220,7 +220,7 @@
 
         <ion-button expand="block" type="submit"
           class="[--background:#006b4d] [--color:#ffffff] [--border-radius:12px] mt-8 h-14 text-[1.1rem] font-bold normal-case"
-          [disabled]="isLoading">
+          [disabled]="isLoading || isResending">
           @if (!isLoading) {
           <span>Verificar y Entrar</span>
           }
@@ -241,7 +241,7 @@
         </ion-button>
 
         <div class="mt-8 mb-6 ion-text-center">
-          <p class="text-[#666666] text-[1rem]"><a (click)="step = 'form'"
+          <p class="text-[#666666] text-[1rem]"><a (click)="backToForm()"
               class="text-[#006b4d] underline font-bold cursor-pointer">Volver al formulario</a></p>
         </div>
       </form>

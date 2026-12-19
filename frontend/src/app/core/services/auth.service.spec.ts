@@ -168,6 +168,48 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
       expect(service.authInitialized()).toBeTrue();
     });
 
+    it('should ignore stale onAuthStateChange profile response after logout or account switch', async () => {
+      const service = TestBed.inject(AuthService);
+      let resolveFirst!: (val: { user: Profile | null; error: any }) => void;
+      const pendingFirst = new Promise<{ user: Profile | null; error: any }>((resolve) => {
+        resolveFirst = resolve;
+      });
+      spyOn(service, 'getUserProfile').and.returnValue(pendingFirst);
+
+      stateCallback!('SIGNED_IN', {
+        access_token: makeJwt({ sub: 'u-1', app_metadata: { role: 'CLIENTE' } }),
+        user: getMockAuthUser({ id: 'u-1' }),
+      });
+      stateCallback!('SIGNED_OUT', null);
+
+      resolveFirst({ user: getMockProfile({ id: 'u-1', first_name: 'Stale' }), error: null });
+      await flushMicrotasks();
+
+      expect(service.currentUserValue).toBeNull();
+    });
+
+    it('should ignore stale onAuthStateChange rejection after logout', async () => {
+      const service = TestBed.inject(AuthService);
+      spyOn(console, 'error');
+      let rejectFirst!: (err: Error) => void;
+      const pendingFirst = new Promise<{ user: Profile | null; error: any }>((_res, rej) => {
+        rejectFirst = rej;
+      });
+      spyOn(service, 'getUserProfile').and.returnValue(pendingFirst);
+
+      stateCallback!('SIGNED_IN', {
+        access_token: makeJwt({ sub: 'u-1', app_metadata: { role: 'CLIENTE' } }),
+        user: getMockAuthUser({ id: 'u-1' }),
+      });
+      stateCallback!('SIGNED_OUT', null);
+
+      rejectFirst(new Error('late error'));
+      await flushMicrotasks();
+
+      expect(service.currentUserValue).toBeNull();
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
     it('should unsubscribe on ngOnDestroy', () => {
       const service = TestBed.inject(AuthService);
       service.ngOnDestroy();
@@ -194,6 +236,11 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
 
       const directRoleToken = makeJwt({ sub: 'u-1', role: 'nodo' });
       expect(service.getRoleFromToken(directRoleToken)).toBe('NODO');
+
+      for (const reserved of ['authenticated', 'anon', 'service_role']) {
+        const reservedToken = makeJwt({ sub: 'u-1', role: reserved });
+        expect(service.getRoleFromToken(reservedToken)).toBe('CLIENTE');
+      }
 
       const blankRoleToken = makeJwt({ sub: 'u-1', app_metadata: { role: '   ' } });
       expect(service.getRoleFromToken(blankRoleToken)).toBe('CLIENTE');
@@ -315,8 +362,12 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
         { error: { status: 400, message: 'User already registered' }, expectedCode: 'auth/user-already-exists' },
         { error: { status: 400, message: 'Invalid login credentials' }, expectedCode: 'auth/invalid-credentials' },
         { error: { status: 400, message: 'Bad payload' }, expectedCode: 'auth/bad-request' },
+        { error: { status: 403, message: 'Access denied' }, expectedCode: 'auth/forbidden' },
+        { error: { status: 403, code: 'otp_expired', message: 'Token expired' }, expectedCode: 'auth/otp-expired' },
+        { error: { status: 403, message: 'Token has expired or is invalid' }, expectedCode: 'auth/otp-expired' },
         { error: { status: 422, message: 'Unprocessable' }, expectedCode: 'auth/invalid-data' },
-        { error: { status: 'over_query_limit', message: 'Limit' }, expectedCode: 'auth/too-many-requests' },
+        { error: { code: 'over_query_limit', message: 'Limit' }, expectedCode: 'auth/too-many-requests' },
+        { error: { code: 'over_email_send_rate_limit', message: 'Email limit' }, expectedCode: 'auth/too-many-requests' },
         { error: { status: 429, message: 'Too many' }, expectedCode: 'auth/too-many-requests' },
         { error: { status: 503, message: '' }, expectedCode: 'auth/error' },
       ];
@@ -345,7 +396,7 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
   });
 
   describe('verifyOtp and resendOtp', () => {
-    it('should verify OTP and store current profile', async () => {
+    it('should verify OTP, enrich profile from backend, and require session access_token', async () => {
       const service = TestBed.inject(AuthService);
       const token = makeJwt({ sub: 'u-1', app_metadata: { role: 'CLIENTE' } });
       mockProvider.verifyOtp.and.resolveTo({
@@ -353,11 +404,28 @@ describe('AuthService (decoupled AUTH_PROVIDER)', () => {
         session: { access_token: token, user: getMockAuthUser() },
         error: null,
       });
+      fetchSpy.and.resolveTo(createJsonResponse(getMockProfile({ first_name: 'Clara', role: 'cliente' })));
 
-      const res = await service.verifyOtp('vecino@example.com', '123456');
+      const res = await service.verifyOtp('vecino@example.com', ' 123456 ');
+      expect(mockProvider.verifyOtp).toHaveBeenCalledWith({
+        email: 'vecino@example.com',
+        token: '123456',
+        type: 'signup',
+      });
       expect(res.error).toBeNull();
       expect(res.user?.id).toBe('u-1');
+      expect(res.user?.first_name).toBe('Clara');
+      expect(service.authInitialized()).toBeTrue();
       expect(service.currentUserValue?.email).toBe('vecino@example.com');
+
+      mockProvider.verifyOtp.and.resolveTo({
+        user: getMockAuthUser(),
+        session: null,
+        error: null,
+      });
+      const noSessionRes = await service.verifyOtp('vecino@example.com', '123456');
+      expect(noSessionRes.user).toBeNull();
+      expect(noSessionRes.error?.code).toBe('auth/no-session');
     });
 
     it('should handle verifyOtp error, missing user, and unexpected exception', async () => {

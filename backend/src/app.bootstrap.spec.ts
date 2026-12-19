@@ -93,8 +93,7 @@ describe('app.bootstrap', () => {
         allow: true,
       });
       const rejected = await evalOrigin(getCorsOptions(), 'https://redeco.example.com/');
-      expect(rejected.allow).toBe(false);
-      expect(rejected.err?.message).toMatch(/Origen no permitido/);
+      expect(rejected).toEqual({ err: null, allow: false });
     });
 
     it('allows localhost in non-production without ALLOWED_ORIGINS and mounts Swagger', async () => {
@@ -110,8 +109,7 @@ describe('app.bootstrap', () => {
         allow: true,
       });
       const blocked = await evalOrigin(getCorsOptions(), 'https://evil.example.com');
-      expect(blocked.allow).toBe(false);
-      expect(blocked.err).toBeInstanceOf(Error);
+      expect(blocked).toEqual({ err: null, allow: false });
     });
 
     it('rejects all origins in production when ALLOWED_ORIGINS is empty and enables Swagger when flagged', async () => {

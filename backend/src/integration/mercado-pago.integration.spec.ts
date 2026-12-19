@@ -361,11 +361,65 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     );
     await testRemoteOverride.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
 
+    const testQueryOverride = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'test',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'test-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: `${baseUrl}?foo=bar`,
+      }),
+    );
+    await testQueryOverride.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+
+    const testHashOverride = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'test',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'test-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: `${baseUrl}#frag`,
+      }),
+    );
+    await testHashOverride.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+
     expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.mercadopago.com/v1/orders',
+      'https://api.mercadopago.com/v1/orders',
       'https://api.mercadopago.com/v1/orders',
       'https://api.mercadopago.com/v1/orders',
       'https://api.mercadopago.com/v1/orders',
     ]);
     expect(recorded).toHaveLength(0);
+  });
+
+  it('URL-encodes customerId and cardId in saveCard and deleteCard requests', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 'card/1',
+        last_four_digits: '4242',
+        payment_method: { id: 'visa' },
+        expiration_month: 12,
+        expiration_year: 2030,
+      }),
+    } as Response);
+
+    const svc = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'test',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'test-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: baseUrl,
+      }),
+    );
+    await svc.saveCard('cust/with space', 'tok-1');
+    await svc.deleteCard('cust/with space', 'card/with space');
+
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      `${baseUrl}/v1/customers/cust%2Fwith%20space/cards`,
+    );
+    expect(fetchSpy.mock.calls[1][0]).toBe(
+      `${baseUrl}/v1/customers/cust%2Fwith%20space/cards/card%2Fwith%20space`,
+    );
   });
 });

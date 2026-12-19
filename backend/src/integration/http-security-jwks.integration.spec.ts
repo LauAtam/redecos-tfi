@@ -234,12 +234,18 @@ describe('HTTP Security & JWKS Integration', () => {
     await request(server)
       .get('/health')
       .set('Origin', 'https://evil.example.com')
-      .expect(500);
+      .expect(200)
+      .expect((res) => {
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      });
 
     await request(server)
       .get('/health')
       .set('Origin', 'https://app.redeco.test/')
-      .expect(500);
+      .expect(200)
+      .expect((res) => {
+        expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      });
   });
 
   it('protects POST /buy-groups/internal/expire with X-Cron-Secret', async () => {

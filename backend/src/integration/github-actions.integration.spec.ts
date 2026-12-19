@@ -72,9 +72,11 @@ describe('GitHub Actions workflows & cron HTTP contract', () => {
     const syntheticKeyHeader = ['BEGIN', 'RSA', 'PRIVATE', 'KEY'].join(' ');
     const syntheticMpToken =
       ['APP', 'USR'].join('_') + '-' + '1'.repeat(12) + '-' + '123456' + '-' + 'a'.repeat(20);
+    const syntheticSbSecret = ['sb', 'secret'].join('_') + '_' + 'x'.repeat(24);
 
     expect(hygieneRegex.test(syntheticKeyHeader)).toBe(true);
     expect(hygieneRegex.test(syntheticMpToken)).toBe(true);
+    expect(hygieneRegex.test(syntheticSbSecret)).toBe(true);
     expect(hygieneRegex.test('const ok = "redeco-safe-placeholder";')).toBe(false);
 
     let grepExitCode = 0;
@@ -132,10 +134,13 @@ describe('GitHub Actions workflows & cron HTTP contract', () => {
     });
 
     it('recovers from Render cold-start 502 and succeeds on retry with valid X-Cron-Secret', async () => {
+      const seenRequests: Array<{ method?: string; url?: string; secret?: string | string[] }> = [];
       handler = (req, res, hit) => {
-        expect(req.method).toBe('POST');
-        expect(req.url).toBe('/buy-groups/internal/expire');
-        expect(req.headers['x-cron-secret']).toBe('valid-cron-secret');
+        seenRequests.push({
+          method: req.method,
+          url: req.url,
+          secret: req.headers['x-cron-secret'],
+        });
         if (hit === 1) {
           res.writeHead(502);
           res.end('Bad Gateway');
@@ -151,6 +156,10 @@ describe('GitHub Actions workflows & cron HTTP contract', () => {
       });
       expect(result).toEqual({ exitCode: 0, attempts: 2 });
       expect(hits).toBe(2);
+      expect(seenRequests).toEqual([
+        { method: 'POST', url: '/buy-groups/internal/expire', secret: 'valid-cron-secret' },
+        { method: 'POST', url: '/buy-groups/internal/expire', secret: 'valid-cron-secret' },
+      ]);
     });
 
     it('fails after 3 attempts on persistent 401 unauthorized response', async () => {

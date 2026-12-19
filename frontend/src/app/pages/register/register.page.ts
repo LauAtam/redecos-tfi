@@ -86,7 +86,7 @@ export class RegisterPage {
     );
 
     this.otpForm = this.fb.group({
-      token: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]]
+      token: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]]
     });
   }
 
@@ -153,12 +153,17 @@ export class RegisterPage {
   }
 
   async onVerifyOtp() {
-    if (this.otpForm.invalid) return;
+    if (this.isLoading || this.isResending) return;
+    if (this.otpForm.invalid) {
+      this.otpForm.markAllAsTouched();
+      return;
+    }
 
     this.isLoading = true;
     this.errorMessage = null;
+    this.resendMessage = null;
 
-    const { token } = this.otpForm.value;
+    const token = String(this.otpForm.value.token || '').trim();
     const { user, error } = await this.appFacadeService.verifyOtp(this.registeredEmail, token);
 
     this.isLoading = false;
@@ -168,6 +173,13 @@ export class RegisterPage {
     } else {
       this.router.navigate(['/cliente/home']);
     }
+  }
+
+  backToForm() {
+    this.step = 'form';
+    this.errorMessage = null;
+    this.resendMessage = null;
+    this.otpForm.reset();
   }
 
   async onResendOtp() {

@@ -44,7 +44,14 @@ export class MercadoPagoService {
       const parsed = new URL(rawBaseUrl);
       const isAllowedProtocol = parsed.protocol === 'http:' || parsed.protocol === 'https:';
       const isLoopbackHost = ALLOWED_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
-      if (isAllowedProtocol && isLoopbackHost && !parsed.username && !parsed.password) {
+      if (
+        isAllowedProtocol &&
+        isLoopbackHost &&
+        !parsed.username &&
+        !parsed.password &&
+        !parsed.search &&
+        !parsed.hash
+      ) {
         return parsed.href.replace(/\/+$/, '');
       }
     } catch {
@@ -370,7 +377,9 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(`${this.apiBaseUrl}/v1/customers/${customerId}/cards`, {
+      const response = await fetch(
+        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards`,
+        {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${this.accessToken}`,
@@ -415,7 +424,7 @@ export class MercadoPagoService {
 
     try {
       const response = await fetch(
-        `${this.apiBaseUrl}/v1/customers/${customerId}/cards/${cardId}`,
+        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards/${encodeURIComponent(cardId)}`,
         {
           method: 'DELETE',
           headers: {
