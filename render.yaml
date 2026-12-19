@@ -42,6 +42,9 @@ services:
         sync: false
       - key: OTP_HASH_SECRET
         sync: false
+      # Render Free bloquea puertos SMTP salientes (25, 465, 587); usar Brevo HTTP API (puerto 443).
+      - key: BREVO_API_KEY
+        sync: false
       - key: MAIL_HOST
         sync: false
       - key: MAIL_PORT

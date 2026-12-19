@@ -18,7 +18,7 @@ jobs:
             echo "ERROR: Forbidden secret or scratch artifacts tracked in git."
             exit 1
           fi
-          if git grep -n -E 'BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY|APP_USR-[0-9]{10,}-[0-9]{6}-[a-f0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}' -- ':!.github/workflows/ci.yml'; then
+          if git grep -n -E 'BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY|APP_USR-[0-9]{10,}-[0-9]{6}-[a-f0-9]{16,}|sb_secret_[A-Za-z0-9_-]{16,}|xkeysib-[A-Za-z0-9-]{20,}|xsmtpsib-[A-Za-z0-9-]{20,}' -- ':!.github/workflows/ci.yml'; then
             echo "ERROR: Potential credential or private key leaked in tracked files."
             exit 1
           fi
