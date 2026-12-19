@@ -51,11 +51,33 @@ class RollbackTransactionSignal extends Error {
   }
 }
 
+const ALLOWED_DB_PROTOCOLS = new Set(['postgres:', 'postgresql:']);
+const ALLOWED_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
 function assertSafeLocalDatabaseUrl(...urls: Array<string | undefined>): void {
   for (const rawUrl of urls) {
-    if (rawUrl && /supabase\.co/i.test(rawUrl)) {
+    if (!rawUrl) {
+      continue;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
       throw new Error(
-        'HARD SAFETY STOP: Integration tests must never run against a supabase.co database URL.',
+        'HARD SAFETY STOP: Integration test database URL is invalid.',
+      );
+    }
+
+    if (!ALLOWED_DB_PROTOCOLS.has(parsed.protocol)) {
+      throw new Error(
+        `HARD SAFETY STOP: Integration test database URL must use postgres: or postgresql: (got "${parsed.protocol}").`,
+      );
+    }
+
+    if (!ALLOWED_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+      throw new Error(
+        `HARD SAFETY STOP: Integration tests must only run against a loopback database host (got "${parsed.hostname}").`,
       );
     }
   }
@@ -858,13 +880,30 @@ describe('Supabase PostgreSQL 17 Integration (E2E)', () => {
   });
 
   describe('Safety Guard', () => {
-    it('should reject supabase.co URLs unconditionally even when ALLOW_E2E_ON_REMOTE_DB is true', () => {
+    it('should reject non-loopback, invalid, and non-postgres URLs unconditionally even when ALLOW_E2E_ON_REMOTE_DB is true', () => {
       const previousAllow = process.env.ALLOW_E2E_ON_REMOTE_DB;
       process.env.ALLOW_E2E_ON_REMOTE_DB = 'true';
       try {
-        expect(() =>
-          assertSafeLocalDatabaseUrl('postgresql://postgres:secret@db.example.supabase.co:5432/postgres'),
-        ).toThrow(/supabase\.co/i);
+        const rejectedUrls = [
+          'postgresql://postgres:secret@db.example.supabase.co:5432/postgres',
+          'postgresql://postgres:secret@aws-0-us-east-1.pooler.supabase.com:6543/postgres',
+          'postgresql://postgres:secret@db.example.supabase.in:5432/postgres',
+          'postgresql://postgres:secret@prod.rds.amazonaws.com:5432/postgres',
+          'not-a-valid-url',
+          'http://127.0.0.1:5432/postgres',
+        ];
+        for (const url of rejectedUrls) {
+          expect(() => assertSafeLocalDatabaseUrl(url)).toThrow(/HARD SAFETY STOP/i);
+        }
+
+        const acceptedUrls = [
+          'postgresql://postgres:postgres@127.0.0.1:5439/redeco_test',
+          'postgres://postgres:postgres@localhost:5439/redeco_test',
+          'postgresql://postgres:postgres@[::1]:5439/redeco_test',
+        ];
+        for (const url of acceptedUrls) {
+          expect(() => assertSafeLocalDatabaseUrl(url)).not.toThrow();
+        }
       } finally {
         if (previousAllow === undefined) {
           delete process.env.ALLOW_E2E_ON_REMOTE_DB;

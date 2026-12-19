@@ -307,4 +307,65 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     expect(fetchSpy.mock.calls[0][0]).toBe('https://api.mercadopago.com/v1/orders');
     expect(recorded).toHaveLength(0);
   });
+
+  it('normalizes NODE_ENV and restricts MERCADO_PAGO_API_BASE_URL overrides to loopback in test only', async () => {
+    const normalizedProdMock = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'Production ',
+        BYPASS_PAYMENTS: 'true',
+        MERCADO_PAGO_ACCESS_TOKEN: 'MOCK_SHOULD_FAIL',
+        MERCADO_PAGO_API_BASE_URL: baseUrl,
+      }),
+    );
+    await expect(
+      normalizedProdMock.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa'),
+    ).rejects.toThrow(InternalServerErrorException);
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 'ORD-SAFE',
+        status: 'action_required',
+        status_detail: 'waiting_capture',
+      }),
+    } as Response);
+
+    const normalizedProd = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'Production ',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'prod-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: baseUrl,
+      }),
+    );
+    await normalizedProd.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+
+    const devService = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'development',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'dev-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: baseUrl,
+      }),
+    );
+    await devService.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+
+    const testRemoteOverride = new MercadoPagoService(
+      getMockConfig({
+        NODE_ENV: 'test',
+        BYPASS_PAYMENTS: 'false',
+        MERCADO_PAGO_ACCESS_TOKEN: 'test-token-placeholder',
+        MERCADO_PAGO_API_BASE_URL: 'https://evil.example.com',
+      }),
+    );
+    await testRemoteOverride.createPreauthorizedPayment(100, 'tok', 'a@b.com', 'visa');
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.mercadopago.com/v1/orders',
+      'https://api.mercadopago.com/v1/orders',
+      'https://api.mercadopago.com/v1/orders',
+    ]);
+    expect(recorded).toHaveLength(0);
+  });
 });
