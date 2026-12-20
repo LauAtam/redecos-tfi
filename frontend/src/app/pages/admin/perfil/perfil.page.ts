@@ -15,6 +15,7 @@ import {
   mailOutline,
   shieldCheckmarkOutline,
   logOutOutline,
+  storefrontOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ConfirmService } from '../../../core/services/confirm.service';
@@ -62,7 +63,12 @@ export class PerfilPage {
       mailOutline,
       shieldCheckmarkOutline,
       logOutOutline,
+      storefrontOutline,
     });
+  }
+
+  async goToClientView() {
+    await this.router.navigate(['/cliente/home']);
   }
 
   async logout() {

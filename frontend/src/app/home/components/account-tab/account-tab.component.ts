@@ -17,7 +17,8 @@ import {
   clipboardOutline,
   statsChartOutline,
   walletOutline,
-  documentTextOutline
+  documentTextOutline,
+  shieldCheckmarkOutline
 } from 'ionicons/icons';
 import { Nodo, UserCard } from '../../../core/models/auth.models';
 import { AppFacadeService } from '../../../app-facade.service';
@@ -94,7 +95,8 @@ export class AccountTabComponent implements OnInit {
       clipboardOutline,
       statsChartOutline,
       walletOutline,
-      documentTextOutline
+      documentTextOutline,
+      shieldCheckmarkOutline
     });
   }
 
@@ -282,6 +284,12 @@ export class AccountTabComponent implements OnInit {
       this.navCtrl.navigateForward('/admin/logistica');
     } else if (role === 'NODO') {
       this.navCtrl.navigateForward('/nodo/logistica');
+    }
+  }
+
+  goToAdminPanel() {
+    if (this.userRole() === 'ADMIN') {
+      this.navCtrl.navigateRoot('/admin/dashboard');
     }
   }
 

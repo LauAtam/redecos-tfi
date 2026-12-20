@@ -15,6 +15,16 @@
   }
 </section>
 
+@if (userRole() === 'ADMIN') {
+<div class="mb-4">
+  <ion-button expand="block" (click)="goToAdminPanel()"
+    class="[--background:#002d4b] [--background-activated:#001e33] [--background-hover:#003b63] [--color:#ffffff] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0">
+    <ion-icon name="shield-checkmark-outline" slot="start" class="mr-1.5"></ion-icon>
+    Volver al panel de admin
+  </ion-button>
+</div>
+}
+
 <!-- Ahorro Acumulado Section -->
 <section
   class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3 relative overflow-hidden mb-4">

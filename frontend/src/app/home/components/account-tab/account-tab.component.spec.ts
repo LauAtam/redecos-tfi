@@ -57,7 +57,10 @@ describe('AccountTabComponent', () => {
       }),
     };
     toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['showError', 'showSuccess']);
-    navCtrlSpy = jasmine.createSpyObj<NavController>('NavController', ['navigateForward']);
+    navCtrlSpy = jasmine.createSpyObj<NavController>('NavController', [
+      'navigateForward',
+      'navigateRoot',
+    ]);
 
     await TestBed.configureTestingModule({
       imports: [AccountTabComponent],
@@ -161,5 +164,23 @@ describe('AccountTabComponent', () => {
 
     component.onLogout();
     expect(logoutSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should show Volver al panel de admin only for ADMIN and navigate to /admin/dashboard', () => {
+    expect(fixture.nativeElement.textContent).not.toContain('Volver al panel de admin');
+    component.goToAdminPanel();
+    expect(navCtrlSpy.navigateRoot).not.toHaveBeenCalled();
+
+    userRoleSignal.set('NODO');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('Volver al panel de admin');
+    component.goToAdminPanel();
+    expect(navCtrlSpy.navigateRoot).not.toHaveBeenCalled();
+
+    userRoleSignal.set('ADMIN');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Volver al panel de admin');
+    component.goToAdminPanel();
+    expect(navCtrlSpy.navigateRoot).toHaveBeenCalledWith('/admin/dashboard');
   });
 });

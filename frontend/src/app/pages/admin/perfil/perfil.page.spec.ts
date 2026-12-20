@@ -75,6 +75,14 @@ describe('PerfilPage', () => {
     expect(resNull.component.adminRoleLabel()).toBe('Administrador');
   });
 
+  it('should render Ir a vista de cliente button and navigate to /cliente/home', async () => {
+    const { fixture, component } = await setup(getMockAdmin());
+
+    expect(fixture.nativeElement.textContent).toContain('Ir a vista de cliente');
+    await component.goToClientView();
+    expect(router.navigate).toHaveBeenCalledWith(['/cliente/home']);
+  });
+
   it('should confirm logout, navigate to /login, cancel gracefully, and toast on error', async () => {
     const { component, mockFacade } = await setup(getMockAdmin());
 
