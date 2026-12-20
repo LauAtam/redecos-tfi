@@ -79,6 +79,7 @@ export class PrismaProductsRepository implements ProductsRepository {
         retail_price: createProductDto.retail_price ?? null,
         stock: createProductDto.stock ?? 0,
       },
+      include: { categories: true },
     });
   }
 
@@ -97,6 +98,7 @@ export class PrismaProductsRepository implements ProductsRepository {
       return await this.prisma.productos.update({
         where: { id },
         data: updateData,
+        include: { categories: true },
       });
     } catch (error: any) {
       if (error.code === 'P2025') {

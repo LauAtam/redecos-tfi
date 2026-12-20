@@ -19,8 +19,9 @@ export class AppService {
   }
 
   async getAdminDashboardStats() {
-    const [totalProductos, totalNodos] = await Promise.all([
+    const [totalProductos, activeProductos, totalNodos] = await Promise.all([
       this.prisma.productos.count(),
+      this.prisma.productos.count({ where: { stock: { gt: 0 } } }),
       this.prisma.nodos.count(),
     ]);
 
@@ -108,6 +109,7 @@ export class AppService {
 
     return {
       totalProductos,
+      activeProductos,
       totalNodos,
       comisionesAcumuladas: totalSales * 0.10,
       totalSales,

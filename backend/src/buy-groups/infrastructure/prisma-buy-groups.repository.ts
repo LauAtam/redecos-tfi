@@ -894,6 +894,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
           select: {
             id: true,
             quantity: true,
+            unit_price: true,
             status: true,
             payment_intent_id: true,
             profiles: {
@@ -915,6 +916,13 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
       );
       const gathered = activeOrders.reduce((sum, order) => sum + (order.quantity || 0), 0);
       const unitsLeft = Math.max(0, group.target_size - gathered);
+      const totalWholesaleAmount =
+        Math.round(
+          activeOrders.reduce(
+            (sum, order) => sum + Number(order.unit_price || 0) * (order.quantity || 0),
+            0,
+          ) * 100,
+        ) / 100;
 
       return {
         id: group.id,
@@ -941,10 +949,12 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         },
         unitsBought: gathered,
         unitsLeft,
+        totalWholesaleAmount,
         progress: group.target_size > 0 ? (gathered / group.target_size) * 100 : 0,
         orders: activeOrders.map((o) => ({
           id: o.id,
           quantity: o.quantity,
+          unitPrice: Number(o.unit_price || 0),
           status: o.status,
           buyerName: `${o.profiles?.first_name || ''} ${o.profiles?.last_name || ''}`.trim() || 'Vecino',
           buyerEmail: o.profiles?.email || '',

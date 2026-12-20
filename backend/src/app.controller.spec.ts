@@ -79,6 +79,9 @@ describe('AppController', () => {
       );
       expect(stats.totalSales).toBe(200);
       expect(stats.totalSavings).toBe(0);
+      expect(stats.totalProductos).toBe(3);
+      expect(stats.activeProductos).toBe(3);
+      expect(mockPrisma.productos.count).toHaveBeenCalledWith({ where: { stock: { gt: 0 } } });
     });
 
     it('should aggregate buy_groups statusCounts and sort node ranking descending', async () => {
