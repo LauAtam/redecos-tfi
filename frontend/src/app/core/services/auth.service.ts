@@ -218,7 +218,17 @@ export class AuthService implements OnDestroy {
         return { user: null, error: this.mapError(error) };
       }
 
-      if (Array.isArray(user?.identities) && user.identities.length === 0) {
+      if (!user) {
+        return {
+          user: null,
+          error: {
+            code: 'auth/unexpected',
+            message: 'No se pudo completar el registro. Intentá nuevamente en unos momentos.',
+          },
+        };
+      }
+
+      if (Array.isArray(user.identities) && user.identities.length === 0) {
         return {
           user: null,
           error: {

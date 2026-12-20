@@ -126,12 +126,17 @@ SUPABASE_JWT_SECRET=<jwt-secret-rotado-de-supabase>
 MERCADO_PAGO_ACCESS_TOKEN=<nuevo-access-token-de-produccion-mp>
 OTP_HASH_SECRET=<hex-64-chars-generado-con-node>
 CRON_SECRET=<hex-64-chars-generado-con-node>
-MAIL_HOST=<tu-smtp-host>
+# Render Free bloquea puertos SMTP salientes (25/465/587); usar Brevo HTTP API (puerto 443)
+BREVO_API_KEY=<xkeysib-...>
+MAIL_FROM="Redeco" <tu-mail-verificado-en-brevo>
+# Fallback SMTP solo para entornos locales (ej. Mailpit) o hosts que permitan puerto 587
+MAIL_HOST=<opcional-smtp-host>
 MAIL_PORT=587
-MAIL_USER=<tu-smtp-user>
-MAIL_PASS=<tu-smtp-pass>
-MAIL_FROM="Redeco" <no-reply@redeco.com.ar>
+MAIL_USER=<opcional-smtp-user>
+MAIL_PASS=<opcional-smtp-pass>
 ```
+
+> **Nota Brevo**: usar el **API Key** (`xkeysib-...`) en Doppler `redeco/prd` (`BREVO_API_KEY`) para Render Free, y el **SMTP Key** (`xsmtpsib-...` + SMTP Login) en **Supabase Auth → SMTP Settings** (`smtp-relay.brevo.com:587`).
 
 ### GitHub Actions Secrets (`Settings → Secrets and variables → Actions`)
 

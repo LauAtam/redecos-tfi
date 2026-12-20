@@ -73,10 +73,14 @@ describe('GitHub Actions workflows & cron HTTP contract', () => {
     const syntheticMpToken =
       ['APP', 'USR'].join('_') + '-' + '1'.repeat(12) + '-' + '123456' + '-' + 'a'.repeat(20);
     const syntheticSbSecret = ['sb', 'secret'].join('_') + '_' + 'x'.repeat(24);
+    const syntheticBrevoApiKey = ['xkeysib', 'a'.repeat(24)].join('-');
+    const syntheticBrevoSmtpKey = ['xsmtpsib', 'b'.repeat(24)].join('-');
 
     expect(hygieneRegex.test(syntheticKeyHeader)).toBe(true);
     expect(hygieneRegex.test(syntheticMpToken)).toBe(true);
     expect(hygieneRegex.test(syntheticSbSecret)).toBe(true);
+    expect(hygieneRegex.test(syntheticBrevoApiKey)).toBe(true);
+    expect(hygieneRegex.test(syntheticBrevoSmtpKey)).toBe(true);
     expect(hygieneRegex.test('const ok = "redeco-safe-placeholder";')).toBe(false);
 
     let grepExitCode = 0;

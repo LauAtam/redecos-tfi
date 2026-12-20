@@ -1,12 +1,16 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AppComponent } from './app.component';
+
+@Component({ standalone: true, template: '' })
+class DummyRouteComponent {}
 
 describe('AppComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AppComponent],
-      providers: [provideRouter([])],
+      providers: [provideRouter([{ path: 'test-route', component: DummyRouteComponent }])],
     }).compileComponents();
   });
 
@@ -25,5 +29,23 @@ describe('AppComponent', () => {
     expect(ionApp).not.toBeNull();
     expect(ionApp.classList.contains('w-full')).toBeTrue();
     expect(outlet).not.toBeNull();
+  });
+
+  it('should blur active HTMLElement on NavigationStart to avoid aria-hidden focus warnings', async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+
+    const router = TestBed.inject(Router);
+    const btn = document.createElement('button');
+    document.body.appendChild(btn);
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+
+    try {
+      await router.navigateByUrl('/test-route');
+      expect(document.activeElement).not.toBe(btn);
+    } finally {
+      btn.remove();
+    }
   });
 });
