@@ -1,5 +1,6 @@
+import { ElementRef } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { ActionSheetController } from '@ionic/angular/standalone';
+import { IonModal } from '@ionic/angular/standalone';
 import * as L from 'leaflet';
 import { NodoDetailModalComponent } from './nodo-detail-modal.component';
 import { Nodo } from '../../../../../core/models/auth.models';
@@ -17,35 +18,23 @@ const getMockNodo = (overrides?: Partial<Nodo>): Nodo => ({
 describe('NodoDetailModalComponent', () => {
   let component: NodoDetailModalComponent;
   let fixture: ComponentFixture<NodoDetailModalComponent>;
-  let mockActionSheetCtrl: jasmine.SpyObj<ActionSheetController>;
-  let mockActionSheet: { present: jasmine.Spy };
   let modalMapDiv: HTMLDivElement | null = null;
 
   beforeEach(async () => {
     spyOn<any>(L.TileLayer.prototype, 'createTile').and.callFake(() => document.createElement('div'));
 
-    mockActionSheet = { present: jasmine.createSpy('present').and.resolveTo() };
-    mockActionSheetCtrl = jasmine.createSpyObj<ActionSheetController>('ActionSheetController', [
-      'create',
-    ]);
-    mockActionSheetCtrl.create.and.resolveTo(
-      mockActionSheet as unknown as HTMLIonActionSheetElement,
-    );
-
     await TestBed.configureTestingModule({
       imports: [NodoDetailModalComponent],
-      providers: [{ provide: ActionSheetController, useValue: mockActionSheetCtrl }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(NodoDetailModalComponent);
     component = fixture.componentInstance;
 
     modalMapDiv = document.createElement('div');
-    modalMapDiv.id = 'modalMap';
-    modalMapDiv.style.height = '150px';
+    modalMapDiv.style.height = '180px';
     document.body.appendChild(modalMapDiv);
-
     fixture.detectChanges();
+    component.modalMapRef = new ElementRef(modalMapDiv);
   });
 
   afterEach(() => {
@@ -76,30 +65,19 @@ describe('NodoDetailModalComponent', () => {
     component.nodo = nodo;
     component.onEdit();
     component.onDelete();
+    component.modal = undefined;
     component.closeModal();
 
     expect(editSpy).toHaveBeenCalledWith(nodo);
     expect(deleteSpy).toHaveBeenCalledWith(nodo);
-    expect(closeSpy).toHaveBeenCalled();
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    const dismissSpy = jasmine.createSpy('dismiss').and.resolveTo(true);
+    component.modal = { dismiss: dismissSpy } as unknown as IonModal;
+    component.closeModal();
+    expect(dismissSpy).toHaveBeenCalledTimes(1);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
   });
-
-  it('should present action sheet and invoke delete handler', fakeAsync(() => {
-    const nodo = getMockNodo();
-    component.nodo = nodo;
-    const deleteSpy = spyOn(component.delete, 'emit');
-
-    component.presentActionSheet();
-    tick();
-
-    expect(mockActionSheetCtrl.create).toHaveBeenCalled();
-    expect(mockActionSheet.present).toHaveBeenCalled();
-
-    const sheetArgs = mockActionSheetCtrl.create.calls.mostRecent().args[0];
-    const deleteBtn = sheetArgs?.buttons?.[0] as { handler: () => void };
-    deleteBtn.handler();
-
-    expect(deleteSpy).toHaveBeenCalledWith(nodo);
-  }));
 
   it('should initialize modal map on present and clean up on dismiss', fakeAsync(() => {
     // Missing nodo -> initModalMap is a no-op

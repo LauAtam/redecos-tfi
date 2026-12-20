@@ -625,7 +625,8 @@ describe('PrismaBuyGroupsRepository', () => {
         group_orders: [
           {
             id: 'o2',
-            quantity: 1,
+            quantity: 2,
+            unit_price: 85.5,
             status: 'CONFIRMED',
             payment_intent_id: 'mp-1',
             profiles: { first_name: '', last_name: '', email: 'v@test.com' },
@@ -635,6 +636,8 @@ describe('PrismaBuyGroupsRepository', () => {
     ]);
     const filtered = await repo.findFiltered({ status: 'OPEN', nodeId: 'n1', productId: 'p1' });
     expect(filtered[0].orders[0].buyerName).toBe('Vecino');
+    expect(filtered[0].orders[0].unitPrice).toBe(85.5);
+    expect(filtered[0].totalWholesaleAmount).toBe(171);
     expect(filtered[0].progress).toBe(0);
 
     mockPrisma.profiles.findUnique.mockResolvedValueOnce({ default_node_id: 'n1' });

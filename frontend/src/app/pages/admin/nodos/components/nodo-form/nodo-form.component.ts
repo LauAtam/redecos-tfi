@@ -11,48 +11,21 @@ import {
   IonIcon,
   IonText,
   IonSpinner,
-  IonCard
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import {
-  locationOutline,
-  personOutline,
-  businessOutline,
-  addOutline,
-  checkmarkOutline
-} from 'ionicons/icons';
+import { addOutline, checkmarkOutline } from 'ionicons/icons';
 import { Subscription, Subject } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import * as L from 'leaflet';
 import { Nodo } from '../../../../../core/models/auth.models';
-
-const customMarkerIcon = L.divIcon({
-  html: `
-    <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M16 0C7.16 0 0 7.16 0 16C0 28 16 42 16 42C16 42 32 28 32 16C32 7.16 24.84 0 16 0ZM16 22C12.68 22 10 19.32 10 16C10 12.68 12.68 10 16 10C19.32 10 22 12.68 22 16C22 19.32 19.32 22 16 22Z" fill="#006b4d"/>
-      <circle cx="16" cy="16" r="6" fill="#ffffff"/>
-    </svg>
-  `,
-  className: 'custom-leaflet-marker',
-  iconSize: [32, 42],
-  iconAnchor: [16, 42],
-  popupAnchor: [0, -42]
-});
+import { REDECO_MARKER_ICON, toCoord } from '../../../../../core/utils/leaflet-marker.util';
 
 @Component({
   selector: 'app-nodo-form',
   standalone: true,
-  imports: [
-    ReactiveFormsModule,
-    IonInput,
-    IonButton,
-    IonIcon,
-    IonText,
-    IonSpinner,
-    IonCard
-  ],
+  imports: [ReactiveFormsModule, IonInput, IonButton, IonIcon, IonText, IonSpinner],
   templateUrl: './nodo-form.component.html',
-  styleUrls: ['./nodo-form.component.scss']
+  styleUrls: ['./nodo-form.component.scss'],
 })
 export class NodoFormComponent implements OnInit, OnDestroy {
   @Input() isSaving = false;
@@ -64,12 +37,10 @@ export class NodoFormComponent implements OnInit, OnDestroy {
   nodoForm: FormGroup;
   map?: L.Map;
   marker?: L.Marker;
+  isGeocoding = false;
 
-  private fb = inject(FormBuilder);
-
+  private readonly fb = inject(FormBuilder);
   private addressSubscription?: Subscription;
-  private latSubscription?: Subscription;
-  private lngSubscription?: Subscription;
   private reverseGeocodeSubject = new Subject<{ lat: number; lng: number }>();
   private reverseGeocodeSubscription?: Subscription;
 
@@ -85,11 +56,8 @@ export class NodoFormComponent implements OnInit, OnDestroy {
 
   constructor() {
     addIcons({
-      locationOutline,
-      personOutline,
-      businessOutline,
       addOutline,
-      checkmarkOutline
+      checkmarkOutline,
     });
 
     this.nodoForm = this.fb.group({
@@ -106,18 +74,8 @@ export class NodoFormComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
-    if (this.addressSubscription) {
-      this.addressSubscription.unsubscribe();
-    }
-    if (this.latSubscription) {
-      this.latSubscription.unsubscribe();
-    }
-    if (this.lngSubscription) {
-      this.lngSubscription.unsubscribe();
-    }
-    if (this.reverseGeocodeSubscription) {
-      this.reverseGeocodeSubscription.unsubscribe();
-    }
+    this.addressSubscription?.unsubscribe();
+    this.reverseGeocodeSubscription?.unsubscribe();
     this.cleanupMap();
   }
 
@@ -126,20 +84,19 @@ export class NodoFormComponent implements OnInit, OnDestroy {
       delete (element as any)._leaflet_id;
     }
 
-    const defaultLat = this.nodoForm.get('latitude')?.value ?? -31.4201;
-    const defaultLng = this.nodoForm.get('longitude')?.value ?? -64.1888;
+    const defaultLat = toCoord(this.nodoForm.get('latitude')?.value) ?? -31.4201;
+    const defaultLng = toCoord(this.nodoForm.get('longitude')?.value) ?? -64.1888;
 
-    // Ocultamos controles nativos de zoom y créditos
     this.map = L.map(element, {
       zoomControl: false,
-      attributionControl: false
+      attributionControl: false,
     }).setView([defaultLat, defaultLng], 13);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(this.map);
 
     this.marker = L.marker([defaultLat, defaultLng], {
-      icon: customMarkerIcon,
-      draggable: true
+      icon: REDECO_MARKER_ICON,
+      draggable: true,
     }).addTo(this.map);
 
     this.map.on('click', (e: L.LeafletMouseEvent) => {
@@ -181,59 +138,27 @@ export class NodoFormComponent implements OnInit, OnDestroy {
   }
 
   setupFormSubscriptions() {
-    this.addressSubscription = this.nodoForm.get('address')?.valueChanges.pipe(
-      debounceTime(1000),
-      distinctUntilChanged()
-    ).subscribe(address => {
-      if (address) {
-        this.geocodeAddress(address);
-      }
-    });
-
-    this.latSubscription = this.nodoForm.get('latitude')?.valueChanges.pipe(
-      debounceTime(800),
-      distinctUntilChanged()
-    ).subscribe(val => {
-      if (val !== null && val !== undefined) {
-        const lat = Number(val);
-        const lng = Number(this.nodoForm.get('longitude')?.value);
-        if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-          if (this.marker && this.map) {
-            this.marker.setLatLng([lat, lng]);
-            this.map.setView([lat, lng]);
-          }
+    this.addressSubscription = this.nodoForm
+      .get('address')
+      ?.valueChanges.pipe(debounceTime(1000), distinctUntilChanged())
+      .subscribe((address) => {
+        if (address) {
+          void this.geocodeAddress(address);
         }
-      }
-    });
+      });
 
-    this.lngSubscription = this.nodoForm.get('longitude')?.valueChanges.pipe(
-      debounceTime(800),
-      distinctUntilChanged()
-    ).subscribe(val => {
-      if (val !== null && val !== undefined) {
-        const lat = Number(this.nodoForm.get('latitude')?.value);
-        const lng = Number(val);
-        if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
-          if (this.marker && this.map) {
-            this.marker.setLatLng([lat, lng]);
-            this.map.setView([lat, lng]);
-          }
-        }
-      }
-    });
-
-    this.reverseGeocodeSubscription = this.reverseGeocodeSubject.pipe(
-      debounceTime(1000)
-    ).subscribe(({ lat, lng }) => {
-      this.executeReverseGeocode(lat, lng);
-    });
+    this.reverseGeocodeSubscription = this.reverseGeocodeSubject
+      .pipe(debounceTime(1000))
+      .subscribe(({ lat, lng }) => {
+        void this.executeReverseGeocode(lat, lng);
+      });
   }
 
-  updateMarkerPosition(lat: any, lng: any, triggerReverseGeocoding: boolean) {
-    const numLat = typeof lat === 'number' ? lat : parseFloat(lat);
-    const numLng = typeof lng === 'number' ? lng : parseFloat(lng);
+  updateMarkerPosition(lat: any, lng: any, triggerReverseGeocoding: boolean, panToLocation = false) {
+    const numLat = toCoord(lat);
+    const numLng = toCoord(lng);
 
-    if (isNaN(numLat) || isNaN(numLng)) {
+    if (numLat === null || numLng === null) {
       console.warn('Coordenadas inválidas en updateMarkerPosition:', lat, lng);
       return;
     }
@@ -244,11 +169,17 @@ export class NodoFormComponent implements OnInit, OnDestroy {
     if (this.marker) {
       this.marker.setLatLng([roundedLat, roundedLng]);
     }
+    if (panToLocation && this.map) {
+      this.map.setView([roundedLat, roundedLng], 16);
+    }
 
-    this.nodoForm.patchValue({
-      latitude: roundedLat,
-      longitude: roundedLng
-    }, { emitEvent: false });
+    this.nodoForm.patchValue(
+      {
+        latitude: roundedLat,
+        longitude: roundedLng,
+      },
+      { emitEvent: false },
+    );
 
     if (triggerReverseGeocoding) {
       this.reverseGeocodeSubject.next({ lat: roundedLat, lng: roundedLng });
@@ -257,40 +188,36 @@ export class NodoFormComponent implements OnInit, OnDestroy {
 
   async geocodeAddress(address: string) {
     if (!address || address.length < 5) return;
+    this.isGeocoding = true;
     try {
       const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': 'Redeco-TFI-Geocoding-Agent/1.0 (contact@redeco.com)'
-        }
-      });
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
       const data = await response.json();
-      if (data && data.length > 0) {
+      if (Array.isArray(data) && data.length > 0) {
         const lat = parseFloat(data[0].lat);
         const lon = parseFloat(data[0].lon);
-        this.updateMarkerPosition(lat, lon, false);
+        this.updateMarkerPosition(lat, lon, false, true);
       }
     } catch (error) {
       console.error('Error in geocoding:', error);
+    } finally {
+      this.isGeocoding = false;
     }
   }
 
   async executeReverseGeocode(lat: number, lng: number) {
+    this.isGeocoding = true;
     try {
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
-      const response = await fetch(url, {
-        headers: {
-          'User-Agent': 'Redeco-TFI-Geocoding-Agent/1.0 (contact@redeco.com)'
-        }
-      });
+      const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
       const data = await response.json();
-      if (data && data.display_name) {
-        this.nodoForm.patchValue({
-          address: data.display_name
-        }, { emitEvent: false });
+      if (data?.display_name) {
+        this.nodoForm.patchValue({ address: data.display_name }, { emitEvent: false });
       }
     } catch (error) {
       console.error('Error in reverse geocoding:', error);
+    } finally {
+      this.isGeocoding = false;
     }
   }
 
@@ -307,15 +234,18 @@ export class NodoFormComponent implements OnInit, OnDestroy {
   }
 
   setCoordinatesAndNode(lat: number, lng: number, nodo: Partial<Nodo>) {
-    this.nodoForm.patchValue({
-      name: nodo.name,
-      address: nodo.address,
-      manager_name: nodo.manager_name,
-      latitude: lat,
-      longitude: lng
-    }, { emitEvent: false });
+    this.nodoForm.patchValue(
+      {
+        name: nodo.name,
+        address: nodo.address,
+        manager_name: nodo.manager_name,
+        latitude: lat,
+        longitude: lng,
+      },
+      { emitEvent: false },
+    );
 
-    this.updateMarkerPosition(lat, lng, false);
+    this.updateMarkerPosition(lat, lng, false, true);
     if (this.map) {
       this.map.setView([lat, lng], 15);
     }

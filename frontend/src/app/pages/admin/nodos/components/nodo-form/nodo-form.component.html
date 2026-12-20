@@ -1,46 +1,60 @@
-<ion-card class="m-0 p-5 md:p-6 rounded-[20px] bg-white border border-[#e8e8e8] shadow-[0_4px_16px_rgba(0,0,0,0.02)] overflow-hidden">
+<div class="redeco-card p-5 md:p-6 overflow-hidden">
   <form [formGroup]="nodoForm" (ngSubmit)="onSubmit()" class="w-full flex flex-col gap-4">
-    <!-- Contenedor del Mapa Principal con referencia ViewChild -->
-    <div #mapContainerRef id="map" class="map-container"></div>
+    <!-- Contenedor del Mapa Principal -->
+    <div class="relative">
+      <div #mapContainerRef id="map" class="map-container"></div>
+      @if (isGeocoding) {
+      <div
+        class="absolute top-3 right-3 z-[400] bg-white border border-slate-200 rounded-full px-3 py-1 flex items-center gap-1.5 text-xs font-semibold text-[#002d4b]">
+        <ion-spinner name="crescent" class="w-3.5 h-3.5 text-[#006b4d]"></ion-spinner>
+        Ubicando...
+      </div>
+      }
+    </div>
+    <p class="text-xs text-slate-600 m-0 -mt-2">
+      Escribí una dirección o mové el pin en el mapa para fijar las coordenadas.
+    </p>
 
-    <ion-input 
-      label="Nombre del Nodo" 
-      labelPlacement="stacked" 
+    <ion-input
+      label="Nombre del Nodo"
+      labelPlacement="stacked"
       fill="outline"
-      placeholder="Ej: Nodo Centro" 
+      placeholder="Ej: Nodo Centro"
       formControlName="name"
       [errorText]="f['name'].errors?.['required'] ? 'El nombre es obligatorio.' : (f['name'].errors?.['minlength'] ? 'Mínimo 3 caracteres.' : '')"
-      [class.ion-invalid]="f['name'].touched && f['name'].invalid" 
+      [class.ion-invalid]="f['name'].touched && f['name'].invalid"
       [class.ion-touched]="f['name'].touched">
     </ion-input>
 
-    <ion-input 
-      label="Dirección Física" 
-      labelPlacement="stacked" 
+    <ion-input
+      label="Dirección Física"
+      labelPlacement="stacked"
       fill="outline"
-      placeholder="Ej: Av. Principal 123" 
+      placeholder="Ej: Av. Principal 123"
       formControlName="address"
       [errorText]="f['address'].errors?.['required'] ? 'La dirección es obligatoria.' : (f['address'].errors?.['minlength'] ? 'Mínimo 5 caracteres.' : '')"
-      [class.ion-invalid]="f['address'].touched && f['address'].invalid" 
+      [class.ion-invalid]="f['address'].touched && f['address'].invalid"
       [class.ion-touched]="f['address'].touched">
     </ion-input>
 
-    <ion-input 
-      label="Responsable del Nodo" 
-      labelPlacement="stacked" 
+    <ion-input
+      label="Responsable del Nodo"
+      labelPlacement="stacked"
       fill="outline"
-      placeholder="Nombre del encargado" 
+      placeholder="Nombre del encargado"
       formControlName="manager_name"
       [errorText]="f['manager_name'].errors?.['required'] ? 'El responsable es obligatorio.' : (f['manager_name'].errors?.['minlength'] ? 'Mínimo 3 caracteres.' : '')"
-      [class.ion-invalid]="f['manager_name'].touched && f['manager_name'].invalid" 
+      [class.ion-invalid]="f['manager_name'].touched && f['manager_name'].invalid"
       [class.ion-touched]="f['manager_name'].touched">
     </ion-input>
 
-    <div class="flex justify-end items-center gap-3 mt-4">
-      <ion-button fill="clear" color="medium" (click)="onCancel()" [disabled]="isSaving">
+    <div class="flex justify-end items-center gap-3 mt-2">
+      <ion-button fill="clear" class="[--color:#475569] font-semibold normal-case" (click)="onCancel()"
+        [disabled]="isSaving">
         Cancelar
       </ion-button>
-      <ion-button type="submit" [disabled]="isSaving" class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold normal-case m-0">
+      <ion-button type="submit" [disabled]="isSaving"
+        class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff] [--border-radius:12px] min-h-[44px] px-4 font-bold normal-case m-0">
         @if (!isSaving && !isEditing) {
         <ion-icon slot="start" name="add-outline"></ion-icon>
         }
@@ -57,9 +71,9 @@
     </div>
 
     @if (errorMessage) {
-      <ion-text color="danger" class="ion-text-center">
-        <p>{{ errorMessage }}</p>
-      </ion-text>
+    <ion-text color="danger" class="ion-text-center">
+      <p class="text-xs font-semibold m-0">{{ errorMessage }}</p>
+    </ion-text>
     }
   </form>
-</ion-card>
+</div>

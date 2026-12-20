@@ -151,6 +151,7 @@ describe('PrismaProductsRepository', () => {
           retail_price: null,
           stock: 0,
         },
+        include: { categories: true },
       });
     });
 
@@ -169,7 +170,10 @@ describe('PrismaProductsRepository', () => {
 
       await repo.create(dto);
 
-      expect(prisma.productos.create).toHaveBeenCalledWith({ data: dto });
+      expect(prisma.productos.create).toHaveBeenCalledWith({
+        data: dto,
+        include: { categories: true },
+      });
     });
   });
 
@@ -192,6 +196,7 @@ describe('PrismaProductsRepository', () => {
       expect(prisma.productos.update).toHaveBeenCalledWith({
         where: { id: 'prod-1' },
         data: dto,
+        include: { categories: true },
       });
     });
 
@@ -203,6 +208,7 @@ describe('PrismaProductsRepository', () => {
       expect(prisma.productos.update).toHaveBeenCalledWith({
         where: { id: 'prod-1' },
         data: {},
+        include: { categories: true },
       });
     });
 

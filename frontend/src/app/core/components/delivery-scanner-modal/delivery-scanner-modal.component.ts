@@ -4,6 +4,7 @@ import {
   Input,
   OnDestroy,
   Output,
+  ViewChild,
   inject,
   signal,
 } from '@angular/core';
@@ -21,12 +22,7 @@ import {
   IonToolbar,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import {
-  closeOutline,
-  peopleOutline,
-  qrCodeOutline,
-  refreshOutline,
-} from 'ionicons/icons';
+import { closeOutline, peopleOutline, refreshOutline } from 'ionicons/icons';
 import { Html5Qrcode } from 'html5-qrcode';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../services/toast.service';
@@ -68,6 +64,7 @@ export class DeliveryScannerModalComponent implements OnDestroy {
   private appFacadeService = inject(AppFacadeService);
   private toastService = inject(ToastService);
 
+  @ViewChild(IonModal) modal?: IonModal;
   @Input() isOpen = false;
   @Input() nodeId = '';
   @Input() readerElementId = 'redeco-qr-reader';
@@ -100,7 +97,6 @@ export class DeliveryScannerModalComponent implements OnDestroy {
     addIcons({
       closeOutline,
       peopleOutline,
-      qrCodeOutline,
       refreshOutline,
     });
   }
@@ -164,6 +160,14 @@ export class DeliveryScannerModalComponent implements OnDestroy {
       // Ignorar limpieza segura si el DOM ya se desmontó
     } finally {
       this.html5QrcodeScanner = null;
+    }
+  }
+
+  dismissModal(): void {
+    if (this.modal) {
+      this.modal.dismiss();
+    } else {
+      void this.handleClose();
     }
   }
 
@@ -271,6 +275,16 @@ export class DeliveryScannerModalComponent implements OnDestroy {
       this.selectedOrderIds.set(current.filter((id) => id !== orderId));
     } else {
       this.selectedOrderIds.set([...current, orderId]);
+    }
+  }
+
+  setOrderSelected(orderId: string, checked: boolean): void {
+    const current = this.selectedOrderIds();
+    const exists = current.includes(orderId);
+    if (checked && !exists) {
+      this.selectedOrderIds.set([...current, orderId]);
+    } else if (!checked && exists) {
+      this.selectedOrderIds.set(current.filter((id) => id !== orderId));
     }
   }
 

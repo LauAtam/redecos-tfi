@@ -1,14 +1,12 @@
 import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
-import { Router } from '@angular/router';
 import {
-  IonHeader,
   IonToolbar,
   IonTitle,
   IonButtons,
   IonButton,
   IonIcon,
   IonBackButton,
-  NavController
+  NavController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { arrowBackOutline, logOutOutline, personOutline } from 'ionicons/icons';
@@ -18,34 +16,25 @@ import { arrowBackOutline, logOutOutline, personOutline } from 'ionicons/icons';
   templateUrl: './header.component.html',
   styleUrls: ['./header.component.scss'],
   standalone: true,
-  imports: [
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
-    IonButton,
-    IonIcon,
-    IonBackButton
-  ]
+  imports: [IonToolbar, IonTitle, IonButtons, IonButton, IonIcon, IonBackButton],
 })
 export class HeaderComponent {
-  @Input() title: string = '';
+  @Input() title = '';
   @Input() defaultHref: string | null = null;
-  @Input() showCustomBack: boolean = false;
-  @Input() showLogout: boolean = false;
-  @Input() showAdminAvatar: boolean = false;
+  @Input() showCustomBack = false;
+  @Input() showLogout = false;
+  @Input() showAdminAvatar = false;
 
   @Output() customBack = new EventEmitter<void>();
   @Output() logout = new EventEmitter<void>();
 
-  private router = inject(Router);
-  private navCtrl = inject(NavController);
+  private readonly navCtrl = inject(NavController);
 
   constructor() {
     addIcons({
       arrowBackOutline,
       logOutOutline,
-      personOutline
+      personOutline,
     });
   }
 

@@ -1,11 +1,12 @@
 import { Component, OnInit, OnDestroy, inject, ViewChild, ElementRef } from '@angular/core';
 import { Subject, Subscription } from 'rxjs';
 import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
-
 import {
+  AbstractControl,
   FormBuilder,
   FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   Validators,
 } from '@angular/forms';
 import {
@@ -14,19 +15,16 @@ import {
   IonTitle,
   IonToolbar,
   IonButtons,
-  IonList,
   IonItem,
   IonLabel,
   IonInput,
   IonButton,
   IonIcon,
-  IonText,
   IonSpinner,
   IonCard,
   IonTextarea,
   IonThumbnail,
   IonModal,
-  ActionSheetController,
   IonFab,
   IonFabButton,
   IonSelect,
@@ -39,22 +37,41 @@ import {
 import { addIcons } from 'ionicons';
 import {
   cubeOutline,
-  pricetagOutline,
   readerOutline,
-  layersOutline,
-  imageOutline,
   addOutline,
-  pencilOutline,
+  checkmarkOutline,
   trashOutline,
   closeOutline,
-  ellipsisVerticalOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { Producto, Categoria } from '../../../core/models/auth.models';
+import { ConfirmService } from '../../../core/services/confirm.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { AlertController } from '@ionic/angular/standalone';
 import { HeaderComponent } from '../../../core/components/header/header.component';
+import { EmptyStateComponent } from '../../../core/components/empty-state/empty-state.component';
 import { StockBadgeClassPipe } from '../../../core/pipes/stock-badge-class.pipe';
+import { formatArsCurrency, formatProductName } from '../../../core/utils/format.util';
+
+function retailPriceGtePriceValidator(group: AbstractControl): ValidationErrors | null {
+  const price = group.get('price')?.value;
+  const retail = group.get('retail_price')?.value;
+  if (
+    price === null ||
+    price === undefined ||
+    price === '' ||
+    retail === null ||
+    retail === undefined ||
+    retail === ''
+  ) {
+    return null;
+  }
+  const numPrice = Number(price);
+  const numRetail = Number(retail);
+  if (!Number.isFinite(numPrice) || !Number.isFinite(numRetail)) {
+    return null;
+  }
+  return numRetail < numPrice ? { retailBelowPrice: true } : null;
+}
 
 @Component({
   selector: 'app-productos',
@@ -87,17 +104,20 @@ import { StockBadgeClassPipe } from '../../../core/pipes/stock-badge-class.pipe'
     IonInfiniteScroll,
     IonInfiniteScrollContent,
     HeaderComponent,
-    StockBadgeClassPipe
+    EmptyStateComponent,
+    StockBadgeClassPipe,
   ],
 })
 export class ProductosPage implements OnInit, OnDestroy {
   @ViewChild('csvFileInput') csvFileInput!: ElementRef<HTMLInputElement>;
-  
+  @ViewChild(IonModal) detailModal?: IonModal;
+
   private searchSubject = new Subject<string>();
   private searchSub: Subscription | null = null;
-  
+
   productoForm: FormGroup;
   isLoading = false;
+  isImportingCsv = false;
   isSaving = false;
   showForm = false;
   isEditing = false;
@@ -105,68 +125,76 @@ export class ProductosPage implements OnInit, OnDestroy {
   selectedProduct: Producto | null = null;
   isDetailModalOpen = false;
   errorMessage: string | null = null;
+  loadError: string | null = null;
   productos: Producto[] = [];
   categorias: Categoria[] = [];
-  
+
+  rawSearch = '';
   searchQuery = '';
   selectedCategoryId: string | null = null;
   currentPage = 1;
   limit = 20;
   hasMoreProducts = true;
 
-  private fb = inject(FormBuilder);
-  private appFacadeService = inject(AppFacadeService);
-  private toastService = inject(ToastService);
-  private alertController = inject(AlertController);
-  private actionSheetController = inject(ActionSheetController);
+  private readonly fb = inject(FormBuilder);
+  private readonly appFacadeService = inject(AppFacadeService);
+  private readonly toastService = inject(ToastService);
+  private readonly confirmService = inject(ConfirmService);
+
+  readonly formatProductName = formatProductName;
+  readonly formatPrice = formatArsCurrency;
 
   constructor() {
     addIcons({
       cubeOutline,
-      pricetagOutline,
       readerOutline,
-      layersOutline,
-      imageOutline,
       addOutline,
-      pencilOutline,
+      checkmarkOutline,
       trashOutline,
       closeOutline,
-      ellipsisVerticalOutline,
     });
 
-    this.productoForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(3)]],
-      description: ['', [Validators.maxLength(200)]],
-      price: [null, [Validators.required, Validators.min(0.01)]],
-      bulk_size: [null, [Validators.required, Validators.min(1)]],
-      image_url: ['', [Validators.pattern(/https?:\/\/.+/)]],
-      category_id: [null],
-      retail_price: [null, [Validators.min(0.01)]],
-      stock: [0, [Validators.required, Validators.min(0)]],
-    });
+    this.productoForm = this.fb.group(
+      {
+        name: ['', [Validators.required, Validators.minLength(3)]],
+        description: ['', [Validators.maxLength(200)]],
+        price: [null, [Validators.required, Validators.min(0.01)]],
+        bulk_size: [null, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
+        image_url: ['', [Validators.pattern(/https?:\/\/.+/)]],
+        category_id: [null],
+        retail_price: [null, [Validators.min(0.01)]],
+        stock: [0, [Validators.required, Validators.min(0), Validators.pattern(/^\d+$/)]],
+      },
+      { validators: retailPriceGtePriceValidator },
+    );
+  }
+
+  get hasActiveFilters(): boolean {
+    return Boolean(this.searchQuery || this.selectedCategoryId);
+  }
+
+  get showMinSearchHint(): boolean {
+    const trimmed = this.rawSearch.trim();
+    return trimmed.length > 0 && trimmed.length < 3;
   }
 
   ngOnInit() {
     this.loadCategorias();
     this.loadProductos();
 
-    // Configurar rate limiter (debounce) y longitud mínima
-    this.searchSub = this.searchSubject.pipe(
-      debounceTime(400),
-      distinctUntilChanged()
-    ).subscribe((term) => {
-      const trimmed = term.trim();
-      if (trimmed.length === 0 || trimmed.length >= 3) {
-        this.searchQuery = trimmed;
-        this.loadProductos();
-      }
-    });
+    this.searchSub = this.searchSubject
+      .pipe(debounceTime(300), distinctUntilChanged())
+      .subscribe((term) => {
+        const trimmed = term.trim();
+        if (trimmed.length === 0 || trimmed.length >= 3) {
+          this.searchQuery = trimmed;
+          this.loadProductos();
+        }
+      });
   }
 
   ngOnDestroy() {
-    if (this.searchSub) {
-      this.searchSub.unsubscribe();
-    }
+    this.searchSub?.unsubscribe();
   }
 
   async loadCategorias() {
@@ -180,6 +208,7 @@ export class ProductosPage implements OnInit, OnDestroy {
     if (!append) {
       this.currentPage = 1;
       this.hasMoreProducts = true;
+      this.loadError = null;
       this.isLoading = true;
     }
 
@@ -196,7 +225,12 @@ export class ProductosPage implements OnInit, OnDestroy {
     }
 
     if (error) {
-      this.errorMessage = error.message;
+      if (append) {
+        this.toastService.showError(error.message);
+      } else {
+        this.loadError = error.message;
+        this.errorMessage = error.message;
+      }
     } else {
       const newProducts = data || [];
       if (append) {
@@ -204,7 +238,7 @@ export class ProductosPage implements OnInit, OnDestroy {
       } else {
         this.productos = newProducts;
       }
-      
+
       if (newProducts.length < this.limit) {
         this.hasMoreProducts = false;
       }
@@ -216,9 +250,17 @@ export class ProductosPage implements OnInit, OnDestroy {
     this.loadProductos();
   }
 
+  clearFilters() {
+    this.rawSearch = '';
+    this.searchQuery = '';
+    this.selectedCategoryId = null;
+    this.loadProductos();
+  }
+
   onSearch(event: any) {
-    const val = event.target.value;
-    this.searchSubject.next(val || '');
+    const val = event?.target?.value ?? '';
+    this.rawSearch = val;
+    this.searchSubject.next(val);
   }
 
   async loadMore(event: any) {
@@ -233,13 +275,14 @@ export class ProductosPage implements OnInit, OnDestroy {
       this.isEditing = false;
       this.editingProductId = null;
       this.errorMessage = null;
-      this.productoForm.reset();
+      this.productoForm.reset({ stock: 0 });
     }
   }
 
   onEditProduct(prod: Producto) {
     this.isEditing = true;
     this.editingProductId = prod.id || null;
+    this.errorMessage = null;
     this.productoForm.patchValue({
       name: prod.name,
       description: prod.description || '',
@@ -247,44 +290,34 @@ export class ProductosPage implements OnInit, OnDestroy {
       bulk_size: prod.bulk_size,
       image_url: prod.image_url || '',
       category_id: prod.category_id || null,
-      retail_price: prod.retail_price || null,
-      stock: prod.stock || 0,
+      retail_price: prod.retail_price ?? null,
+      stock: prod.stock ?? 0,
     });
     this.showForm = true;
   }
 
   async onDeleteProduct(prod: Producto) {
-    const alert = await this.alertController.create({
+    if (!prod.id) return;
+
+    const confirmed = await this.confirmService.confirm({
       header: 'Confirmar eliminación',
       message: `¿Estás seguro de que querés eliminar el producto "${prod.name}" del catálogo? Esta acción no se puede deshacer.`,
-      buttons: [
-        {
-          text: 'Cancelar',
-          role: 'cancel',
-        },
-        {
-          text: 'Eliminar',
-          role: 'destructive',
-          handler: async () => {
-            this.isLoading = true;
-            const { success, error } =
-              await this.appFacadeService.deleteProducto(prod.id!);
-            this.isLoading = false;
-
-            if (error) {
-              this.toastService.showError(error.message);
-            } else {
-              this.productos = this.productos.filter((p) => p.id !== prod.id);
-              this.toastService.showSuccess(
-                `Producto "${prod.name}" eliminado correctamente.`,
-              );
-            }
-          },
-        },
-      ],
+      confirmText: 'Eliminar',
+      cancelText: 'Cancelar',
+      destructive: true,
     });
+    if (!confirmed) return;
 
-    await alert.present();
+    this.isLoading = true;
+    const { success, error } = await this.appFacadeService.deleteProducto(prod.id);
+    this.isLoading = false;
+
+    if (error) {
+      this.toastService.showError(error.message);
+    } else if (success) {
+      this.productos = this.productos.filter((p) => p.id !== prod.id);
+      this.toastService.showSuccess(`Producto "${prod.name}" eliminado correctamente.`);
+    }
   }
 
   async onSubmit() {
@@ -305,8 +338,7 @@ export class ProductosPage implements OnInit, OnDestroy {
     this.errorMessage = null;
 
     const newProducto: Producto = this.productoForm.value;
-    const { data, error } =
-      await this.appFacadeService.createProducto(newProducto);
+    const { data, error } = await this.appFacadeService.createProducto(newProducto);
 
     this.isSaving = false;
 
@@ -314,12 +346,12 @@ export class ProductosPage implements OnInit, OnDestroy {
       this.errorMessage = error.message;
       this.toastService.showError(error.message);
     } else {
-      if (data) {
+      if (this.hasActiveFilters) {
+        await this.loadProductos();
+      } else if (data) {
         this.productos.unshift(data);
       }
-      this.toastService.showSuccess(
-        `Producto "${newProducto.name}" cargado correctamente.`,
-      );
+      this.toastService.showSuccess(`Producto "${newProducto.name}" cargado correctamente.`);
       this.toggleForm(false);
     }
   }
@@ -341,17 +373,12 @@ export class ProductosPage implements OnInit, OnDestroy {
       this.toastService.showError(error.message);
     } else {
       if (data) {
-        // Reemplazar en la lista local
-        const index = this.productos.findIndex(
-          (p) => p.id === this.editingProductId,
-        );
+        const index = this.productos.findIndex((p) => p.id === this.editingProductId);
         if (index !== -1) {
           this.productos[index] = data;
         }
       }
-      this.toastService.showSuccess(
-        `Producto "${updatedData.name}" actualizado correctamente.`,
-      );
+      this.toastService.showSuccess(`Producto "${updatedData.name}" actualizado correctamente.`);
       this.toggleForm(false);
     }
   }
@@ -359,10 +386,17 @@ export class ProductosPage implements OnInit, OnDestroy {
   showProductDetail(prod: Producto) {
     this.selectedProduct = prod;
     this.isDetailModalOpen = true;
-    console.log(prod);
   }
 
   closeProductDetail() {
+    if (this.detailModal) {
+      void this.detailModal.dismiss();
+    } else {
+      this.onDetailModalDismiss();
+    }
+  }
+
+  onDetailModalDismiss() {
     this.isDetailModalOpen = false;
     this.selectedProduct = null;
   }
@@ -370,47 +404,17 @@ export class ProductosPage implements OnInit, OnDestroy {
   editProductFromDetail() {
     if (this.selectedProduct) {
       const prod = this.selectedProduct;
-      this.closeProductDetail();
+      this.onDetailModalDismiss();
       this.onEditProduct(prod);
     }
   }
 
-  async presentProductActionSheet() {
-    if (!this.selectedProduct) return;
-    const actionSheet = await this.actionSheetController.create({
-      header: 'Opciones del Producto',
-      buttons: [
-        {
-          text: 'Eliminar Producto',
-          role: 'destructive',
-          icon: 'trash-outline',
-          handler: () => {
-            const prod = this.selectedProduct!;
-            this.closeProductDetail();
-            this.onDeleteProduct(prod);
-          }
-        },
-        {
-          text: 'Cancelar',
-          role: 'cancel'
-        }
-      ]
-    });
-    await actionSheet.present();
-  }
-
-  formatProductName(name: string): string {
-    if (!name) return '';
-    const trimmed = name.trim();
-    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
-  }
-
-  formatPrice(price: number | undefined): string {
-    if (price === undefined || price === null) return '$0,00';
-    return '$' + new Intl.NumberFormat('es-AR', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(price);
+  deleteProductFromDetail() {
+    if (this.selectedProduct) {
+      const prod = this.selectedProduct;
+      this.onDetailModalDismiss();
+      void this.onDeleteProduct(prod);
+    }
   }
 
   triggerCsvUpload() {
@@ -422,14 +426,13 @@ export class ProductosPage implements OnInit, OnDestroy {
     if (!input.files || input.files.length === 0) return;
 
     const file = input.files[0];
-    this.isLoading = true;
+    this.isImportingCsv = true;
     this.errorMessage = null;
 
     const { data, error } = await this.appFacadeService.importCatalog(file);
-    
-    // Resetear valor para permitir subidas consecutivas del mismo archivo
+
     input.value = '';
-    this.isLoading = false;
+    this.isImportingCsv = false;
 
     if (error) {
       this.toastService.showError(error.message);

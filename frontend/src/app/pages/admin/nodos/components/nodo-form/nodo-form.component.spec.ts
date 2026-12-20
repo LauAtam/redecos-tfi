@@ -131,51 +131,57 @@ describe('NodoFormComponent', () => {
     expect(component.f['longitude'].value).toBe(-64.175556);
   });
 
-  it('should geocode valid addresses, skip short ones, and handle fetch failures', fakeAsync(() => {
+  it('should geocode valid addresses, pan map to zoom 16, toggle isGeocoding, skip short ones, and handle fetch failures', fakeAsync(() => {
+    tick(150);
     spyOn(console, 'error');
+    const setViewSpy = spyOn(component.map!, 'setView').and.callThrough();
 
     // Short address -> skip fetch
     component.geocodeAddress('abc');
     tick();
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(component.isGeocoding).toBeFalse();
 
-    fetchSpy.and.resolveTo(
-      mockJsonResponse([{ lat: '-31.4012', lon: '-64.1923' }]),
+    let resolveFetch!: (res: Response) => void;
+    fetchSpy.and.callFake(
+      () => new Promise<Response>((resolve) => { resolveFetch = resolve; }),
     );
-    component.geocodeAddress('Av. Colón 1000, Córdoba');
+    const pending = component.geocodeAddress('Av. Colón 1000, Córdoba');
+    expect(component.isGeocoding).toBeTrue();
+    resolveFetch(mockJsonResponse([{ lat: '-31.4012', lon: '-64.1923' }]));
     flushMicrotasks();
+    void pending;
+    expect(component.isGeocoding).toBeFalse();
     expect(component.f['latitude'].value).toBe(-31.4012);
     expect(component.f['longitude'].value).toBe(-64.1923);
+    expect(setViewSpy).toHaveBeenCalledWith([-31.4012, -64.1923], 16);
 
     fetchSpy.and.rejectWith(new Error('network error'));
     component.geocodeAddress('Av. Colón 2000, Córdoba');
     flushMicrotasks();
+    expect(component.isGeocoding).toBeFalse();
     expect(console.error).toHaveBeenCalled();
 
     component.executeReverseGeocode(-31.4, -64.1);
     flushMicrotasks();
+    expect(component.isGeocoding).toBeFalse();
     expect(console.error).toHaveBeenCalledTimes(2);
   }));
 
-  it('should react to debounced address, latitude, and longitude valueChanges', fakeAsync(() => {
+  it('should react to debounced address valueChanges', fakeAsync(() => {
     tick(150);
     fetchSpy.and.resolveTo(
       mockJsonResponse([{ lat: '-31.415', lon: '-64.185' }]),
     );
     const setLatLngSpy = spyOn(component.marker!, 'setLatLng').and.callThrough();
+    const setViewSpy = spyOn(component.map!, 'setView').and.callThrough();
 
     component.f['address'].setValue('Bv. Chacabuco 500');
     tick(1100);
     flushMicrotasks();
     expect(fetchSpy).toHaveBeenCalled();
-
-    component.f['latitude'].setValue(-31.416);
-    tick(850);
-    expect(setLatLngSpy).toHaveBeenCalledWith([-31.416, -64.185]);
-
-    component.f['longitude'].setValue(-64.186);
-    tick(850);
-    expect(setLatLngSpy).toHaveBeenCalledWith([-31.416, -64.186]);
+    expect(setLatLngSpy).toHaveBeenCalledWith([-31.415, -64.185]);
+    expect(setViewSpy).toHaveBeenCalledWith([-31.415, -64.185], 16);
   }));
 
   it('should populate form and recenter map via setCoordinatesAndNode', fakeAsync(() => {

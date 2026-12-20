@@ -1,13 +1,13 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonContent,
-  IonCard,
   IonIcon,
   IonItem,
   IonLabel,
   IonButton,
-  IonHeader
+  IonHeader,
+  IonSpinner,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
@@ -17,7 +17,10 @@ import {
   logOutOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
+import { ConfirmService } from '../../../core/services/confirm.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { HeaderComponent } from '../../../core/components/header/header.component';
+import { formatRoleLabel } from '../../../core/utils/format.util';
 
 @Component({
   selector: 'app-perfil',
@@ -25,23 +28,33 @@ import { HeaderComponent } from '../../../core/components/header/header.componen
   styleUrls: ['./perfil.page.scss'],
   standalone: true,
   imports: [
+    IonHeader,
     IonContent,
-    IonCard,
     IonIcon,
     IonItem,
     IonLabel,
     IonButton,
+    IonSpinner,
     HeaderComponent,
-    IonHeader
   ],
 })
-export class PerfilPage implements OnInit {
-  adminEmail: string = '';
-  adminName: string = 'Administrador';
-  adminRole: string = 'ADMIN';
+export class PerfilPage {
+  private readonly appFacadeService = inject(AppFacadeService);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly toastService = inject(ToastService);
+  private readonly router = inject(Router);
 
-  private appFacadeService = inject(AppFacadeService);
-  private router = inject(Router);
+  isLoggingOut = signal(false);
+
+  readonly adminEmail = computed(() => this.appFacadeService.currentUser()?.email ?? '');
+  readonly adminName = computed(() => {
+    const user = this.appFacadeService.currentUser();
+    if (!user) return 'Administrador';
+    return `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Administrador';
+  });
+  readonly adminRoleLabel = computed(() =>
+    formatRoleLabel(this.appFacadeService.currentUser()?.role || 'ADMIN'),
+  );
 
   constructor() {
     addIcons({
@@ -52,17 +65,26 @@ export class PerfilPage implements OnInit {
     });
   }
 
-  ngOnInit() {
-    const user = this.appFacadeService.currentUserValue;
-    if (user) {
-      this.adminEmail = user.email;
-      this.adminName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Gestor de Red';
-      this.adminRole = user.role || 'ADMIN';
-    }
-  }
-
   async logout() {
-    await this.appFacadeService.logout();
-    this.router.navigate(['/login']);
+    if (this.isLoggingOut()) return;
+
+    const confirmed = await this.confirmService.confirm({
+      header: 'Cerrar sesión',
+      message: '¿Querés cerrar tu sesión de administrador en este dispositivo?',
+      confirmText: 'Cerrar sesión',
+      cancelText: 'Volver',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    this.isLoggingOut.set(true);
+    try {
+      await this.appFacadeService.logout();
+      await this.router.navigate(['/login']);
+    } catch {
+      this.toastService.showError('No se pudo cerrar la sesión. Intentá nuevamente.');
+    } finally {
+      this.isLoggingOut.set(false);
+    }
   }
 }

@@ -7,7 +7,7 @@ import {
   IonLabel,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { homeOutline, layersOutline, personOutline } from 'ionicons/icons';
+import { homeOutline, layersOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-admin-layout',
@@ -18,6 +18,6 @@ import { homeOutline, layersOutline, personOutline } from 'ionicons/icons';
 })
 export class AdminLayoutPage {
   constructor() {
-    addIcons({ homeOutline, layersOutline, personOutline });
+    addIcons({ homeOutline, layersOutline });
   }
 }

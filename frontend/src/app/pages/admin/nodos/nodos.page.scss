@@ -1,40 +1,13 @@
 ion-content {
-  --background: #f8f9fa;
-}
-
-.admin-container {
-  max-width: 600px;
-  width: 100%;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  flex-grow: 1;
+  --background: #f8fafc;
 }
 
 .map-container {
-  height: 300px;
   width: 100%;
-  border-radius: 12px;
-  margin-bottom: 20px;
-  border: 1px solid #cbd5e1;
-  z-index: 1; /* Keep leaflet controls below ionic headers */
-  overflow: hidden; /* Prevent tiles from overflowing rounded corners */
-}
-
-.modal-map-container {
-  height: 250px;
-  width: 100%;
-  border-radius: 12px;
-  margin-top: 10px;
+  border-radius: 16px;
   border: 1px solid #cbd5e1;
   z-index: 1;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 4px;
-  align-items: center;
+  overflow: hidden;
 }
 
 .custom-leaflet-marker {

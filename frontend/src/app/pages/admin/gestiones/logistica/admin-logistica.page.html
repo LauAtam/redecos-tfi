@@ -1,20 +1,24 @@
-<app-header title="Gestión de Pedidos" [showCustomBack]="true" (customBack)="goBack()"></app-header>
+<ion-header class="ion-no-border">
+  <app-header title="Gestión de Pedidos" defaultHref="/admin/gestiones" [showAdminAvatar]="true"></app-header>
+</ion-header>
 
 <ion-content class="[--background:#f8fafc] ion-padding">
-  <div class="max-w-7xl mx-auto py-3 px-2 md:px-4 pb-28 flex flex-col gap-4">
+  <div class="max-w-7xl mx-auto py-3 px-2 md:px-4 pb-24 flex flex-col gap-4">
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-      <!-- SELECTOR DE NODO -->
-      <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4">
-        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-          Punto de Retiro Seleccionado
+      <!-- Selector de Nodo -->
+      <div class="redeco-card p-4 flex flex-col justify-center">
+        <label for="admin-node-select" class="text-xs font-semibold text-slate-600 uppercase tracking-wide block mb-1.5">
+          Punto de Retiro
         </label>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2.5">
           <div class="w-10 h-10 rounded-xl bg-emerald-50 text-[#006b4d] flex items-center justify-center shrink-0">
             <ion-icon name="business-outline" class="text-xl"></ion-icon>
           </div>
-          <ion-select [value]="selectedNodeId()" (ionChange)="onNodeChange($event)"
-            placeholder="Seleccionar Punto de Retiro" interface="popover" class="w-full text-xs font-bold text-[#002d4b]">
+          <ion-select id="admin-node-select" [value]="selectedNodeId()" (ionChange)="onNodeChange($event)"
+            placeholder="Seleccionar Punto de Retiro" interface="popover"
+            class="w-full text-sm font-bold text-[#002d4b]">
+            <ion-select-option value="">Todos los puntos de retiro</ion-select-option>
             @for (nodo of nodos(); track nodo.id) {
             <ion-select-option [value]="nodo.id">
               {{ nodo.name }}
@@ -24,61 +28,70 @@
         </div>
       </div>
 
-      <!-- TABS LOGÍSTICOS -->
-      <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-100 p-1 flex items-center overflow-hidden">
+      <!-- Tabs Logísticos -->
+      <div class="lg:col-span-2 redeco-card p-1 flex items-center overflow-hidden">
         <ion-segment [value]="activeTab()" (ionChange)="onTabChange($event)" mode="md" [scrollable]="true"
           class="bg-transparent [--background:transparent] w-full">
-          <ion-segment-button value="open" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-1 min-w-[68px]">
+          <ion-segment-button value="open" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-2 min-w-[78px]">
             <div class="flex flex-col items-center gap-1">
-              <ion-icon name="time-outline" class="text-base"></ion-icon>
-              <span class="text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">En Curso</span>
+              <ion-icon name="time-outline" class="text-lg"></ion-icon>
+              <span class="text-xs font-semibold whitespace-nowrap normal-case">En Curso</span>
             </div>
           </ion-segment-button>
 
-          <ion-segment-button value="order" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-1 min-w-[68px]">
+          <ion-segment-button value="order" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-2 min-w-[78px]">
             <div class="flex flex-col items-center gap-1">
-              <ion-icon name="clipboard-outline" class="text-base"></ion-icon>
-              <span class="text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">Pedir</span>
+              <ion-icon name="clipboard-outline" class="text-lg"></ion-icon>
+              <span class="text-xs font-semibold whitespace-nowrap normal-case">Pedir</span>
             </div>
           </ion-segment-button>
 
-          <ion-segment-button value="shipping" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-1 min-w-[68px]">
+          <ion-segment-button value="shipping" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-2 min-w-[78px]">
             <div class="flex flex-col items-center gap-1">
-              <ion-icon name="car-outline" class="text-base"></ion-icon>
-              <span class="text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">En Camino</span>
+              <ion-icon name="car-outline" class="text-lg"></ion-icon>
+              <span class="text-xs font-semibold whitespace-nowrap normal-case">En Camino</span>
             </div>
           </ion-segment-button>
 
-          <ion-segment-button value="pickup" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-1 min-w-[68px]">
+          <ion-segment-button value="pickup" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-2 min-w-[78px]">
             <div class="flex flex-col items-center gap-1">
-              <ion-icon name="cube-outline" class="text-base"></ion-icon>
-              <span class="text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">Entregar</span>
+              <ion-icon name="cube-outline" class="text-lg"></ion-icon>
+              <span class="text-xs font-semibold whitespace-nowrap normal-case">Entregar</span>
             </div>
           </ion-segment-button>
 
-          <ion-segment-button value="finalized" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-1 min-w-[68px]">
+          <ion-segment-button value="finalized" class="[--color-checked:#006b4d] [--indicator-color:#006b4d] py-2 px-2 min-w-[78px]">
             <div class="flex flex-col items-center gap-1">
-              <ion-icon name="checkmark-circle-outline" class="text-base"></ion-icon>
-              <span class="text-[9px] font-bold uppercase tracking-wider whitespace-nowrap">Historial</span>
+              <ion-icon name="checkmark-circle-outline" class="text-lg"></ion-icon>
+              <span class="text-xs font-semibold whitespace-nowrap normal-case">Historial</span>
             </div>
           </ion-segment-button>
         </ion-segment>
       </div>
     </div>
 
-    <!-- LOADER / LISTA -->
+    <!-- Loader / Error / Lista -->
     @if (isLoading()) {
     <div class="flex justify-center items-center py-12">
       <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
     </div>
+    } @else if (loadError()) {
+    <app-empty-state
+      tone="error"
+      icon="alert-circle-outline"
+      title="No pudimos cargar los pedidos"
+      [description]="loadError() || ''"
+      actionLabel="Reintentar"
+      (action)="retryLoad()">
+    </app-empty-state>
     } @else {
     <div class="flex flex-col gap-3">
       @if (activeTab() === 'pickup') {
       <div class="max-w-md">
         <ion-button expand="block" fill="solid"
-          class="[--background:#6b21a8] [--background-hover:#581c87] [--color:#ffffff] font-extrabold text-xs h-11 m-0 mb-2 rounded-xl shadow-sm"
+          class="[--background:#002d4b] [--background-hover:#00223a] [--color:#ffffff] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 mb-2 normal-case"
           (click)="startScanner()">
-          <ion-icon name="qr-code-outline" slot="start" class="mr-1.5 text-sm"></ion-icon>
+          <ion-icon name="qr-code-outline" slot="start" class="mr-1.5 text-base"></ion-icon>
           Entregar Pedido (QR o Manual)
         </ion-button>
       </div>
@@ -92,81 +105,76 @@
         }
       </div>
       } @else {
-      <div
-        class="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 text-center flex flex-col items-center justify-center gap-3">
-        <div class="w-14 h-14 rounded-full bg-slate-50 text-slate-400 flex items-center justify-center">
-          <ion-icon name="alert-circle-outline" class="text-2xl"></ion-icon>
-        </div>
-        <div>
-          <div class="font-bold text-[#002d4b] text-sm m-0">No hay bultos en esta etapa</div>
-          <div class="text-xs text-slate-500 m-0 mt-0.5">Los grupos de compra colectiva de este nodo aparecerán acá según cambien de estado.</div>
-        </div>
-        <ion-button fill="outline" (click)="fetchGroups()"
-          class="[--color:#006b4d] [--border-color:#e2e8f0] font-bold text-xs h-9 m-0">
-          <ion-icon name="refresh-outline" slot="start" class="mr-1"></ion-icon>
-          Actualizar Lista
-        </ion-button>
-      </div>
+      <app-empty-state
+        icon="alert-circle-outline"
+        title="No hay bultos en esta etapa"
+        description="Los grupos de compra colectiva aparecerán acá según cambien de estado."
+        actionLabel="Actualizar Lista"
+        (action)="fetchGroups()">
+      </app-empty-state>
       }
     </div>
     }
   </div>
 </ion-content>
 
-<!-- MODAL DE CONSOLIDACIÓN (Detalle de Compra Mayorista) -->
-<ion-modal [isOpen]="isConsolidarModalOpen()" (willDismiss)="closeConsolidarModal()">
+<!-- Modal de Consolidación (Detalle de Compra Mayorista) -->
+<ion-modal #consolidarModal [isOpen]="isConsolidarModalOpen()" (didDismiss)="closeConsolidarModal()"
+  [initialBreakpoint]="0.7" [breakpoints]="[0, 0.7, 1]" [handle]="true">
   <ng-template>
     <ion-header class="ion-no-border">
-      <ion-toolbar class="[--background:#ffffff] border-b border-slate-100 px-2">
+      <ion-toolbar class="[--background:#ffffff] border-b border-slate-200 px-2">
         <ion-title class="font-extrabold text-[#002d4b] text-sm">Pedido al Mayorista</ion-title>
         <ion-buttons slot="end">
-          <button (click)="closeConsolidarModal()"
-            class="text-slate-400 hover:text-slate-600 bg-transparent border-0 outline-none p-1">
-            <ion-icon name="close-outline" class="text-xl"></ion-icon>
-          </button>
+          <ion-button (click)="dismissConsolidarModal()" aria-label="Cerrar pedido al mayorista"
+            class="[--color:#475569]">
+            <ion-icon slot="icon-only" name="close-outline" class="text-xl"></ion-icon>
+          </ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
     <ion-content class="ion-padding [--background:#f8fafc]">
-      @if (selectedGroupForModal()) {
-      <div class="flex flex-col gap-4 max-w-[450px] mx-auto pb-6">
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3">
-          <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Producto a Adquirir</span>
-          <div class="text-[#002d4b] font-bold text-sm m-0 leading-tight">
-            {{ selectedGroupForModal()?.product?.name }}
+      @if (selectedGroupForModal(); as modalGroup) {
+      <div class="flex flex-col gap-4 max-w-[460px] mx-auto pb-6">
+        <div class="redeco-card p-4 flex flex-col gap-3">
+          <span class="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Producto a adquirir</span>
+          <div class="text-[#002d4b] font-bold text-sm m-0 leading-snug">
+            {{ formatProductName(modalGroup.product?.name) }}
           </div>
-          <hr class="border-slate-100 my-1" />
-          <div class="flex justify-between items-center text-xs">
-            <span class="text-slate-500 font-semibold">Tamaño del Bulto:</span>
-            <span class="font-extrabold text-[#002d4b]">{{ selectedGroupForModal()?.targetSize }} unidades</span>
+          <hr class="border-slate-200 my-0.5" />
+          <div class="flex justify-between items-center text-xs gap-2">
+            <span class="text-slate-600 font-medium">Tamaño del grupo</span>
+            <span class="font-bold text-[#002d4b] tabular-nums">{{ modalGroup.targetSize }} unidades</span>
           </div>
-          <div class="flex justify-between items-center text-xs">
-            <span class="text-slate-500 font-semibold">Unidades Agrupadas:</span>
-            <span class="font-extrabold text-[#002d4b]">{{ selectedGroupForModal()?.unitsBought }} unidades</span>
+          <div class="flex justify-between items-center text-xs gap-2">
+            <span class="text-slate-600 font-medium">Unidades agrupadas</span>
+            <span class="font-bold text-[#002d4b] tabular-nums">{{ modalGroup.unitsBought }} unidades</span>
           </div>
-          <div class="flex justify-between items-center text-xs">
-            <span class="text-slate-500 font-semibold">Costo Unitario Mayorista:</span>
-            <span class="font-extrabold text-[#006b4d]">${{ selectedGroupForModal()?.product?.price | number:'1.2-2' }}</span>
+          <div class="flex justify-between items-center text-xs gap-2">
+            <span class="text-slate-600 font-medium">Costo unitario actual</span>
+            <span class="font-bold text-[#006b4d] tabular-nums">{{ formatCurrency(modalGroup.product?.price) }}</span>
           </div>
-          <hr class="border-slate-100 my-1" />
-          <div class="flex justify-between items-center py-2 bg-emerald-50/50 rounded-xl px-3 border border-emerald-100/50">
-            <span class="text-xs font-bold text-[#006b4d]">Total Mayorista:</span>
-            <span class="font-black text-lg text-[#006b4d]">${{ (selectedGroupForModal()!.unitsBought * selectedGroupForModal()!.product!.price) | number:'1.2-2' }}</span>
+          <hr class="border-slate-200 my-0.5" />
+          <div class="flex justify-between items-center py-2.5 bg-emerald-50 rounded-xl px-3 border border-emerald-200">
+            <span class="text-xs font-bold text-[#006b4d]">Total mayorista</span>
+            <span class="font-extrabold text-lg text-[#006b4d] tabular-nums">
+              {{ formatCurrency(wholesaleTotal(modalGroup)) }}
+            </span>
           </div>
         </div>
 
-        <div class="text-[11px] text-slate-500 text-center leading-relaxed px-2">
-          Al confirmar el pedido al mayorista, avanzarás el estado del bulto a <strong>"Pedido Realizado"</strong>. Esto mantendrá los pagos confirmados mientras procesás la compra física con el proveedor.
-        </div>
+        <p class="text-xs text-slate-600 text-center leading-relaxed px-2 m-0">
+          Al confirmar el pedido al mayorista, el bulto pasará a <strong>"Pedido"</strong> y mantendrá los pagos confirmados mientras gestionás la compra con el proveedor.
+        </p>
 
         <div class="flex flex-col gap-2">
           <ion-button expand="block" (click)="confirmWholesaleOrder()"
-            class="[--background:#006b4d] [--background-hover:#00543c] [--color:#ffffff] font-extrabold text-xs h-11 m-0 rounded-xl">
+            class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 normal-case">
             Confirmar Pedido al Mayorista
           </ion-button>
-          <ion-button expand="block" fill="clear" (click)="closeConsolidarModal()"
-            class="[--color:#64748b] font-bold text-xs h-10 m-0">
+          <ion-button expand="block" fill="clear" (click)="dismissConsolidarModal()"
+            class="[--color:#475569] font-bold text-xs min-h-[40px] m-0 normal-case">
             Volver
           </ion-button>
         </div>
@@ -176,7 +184,7 @@
   </ng-template>
 </ion-modal>
 
-<!-- COMPONENTE COMPARTIDO DE ENTREGA QR / MANUAL + PIN DE 6 DÍGITOS -->
+<!-- Componente Compartido de Entrega QR / Manual + PIN de 6 dígitos -->
 <app-delivery-scanner-modal
   [isOpen]="scannerModalOpen()"
   [nodeId]="selectedNodeId()"
@@ -185,116 +193,11 @@
   (delivered)="onDeliveryConfirmed()">
 </app-delivery-scanner-modal>
 
-<!-- MODAL DE DETALLE DEL BULTO (GRUPO DE COMPRA) -->
-<ion-modal [isOpen]="isDetailModalOpen()" (willDismiss)="closeDetailModal()">
-  <ng-template>
-    <ion-header class="ion-no-border">
-      <ion-toolbar class="[--background:#ffffff] border-b border-slate-100 px-2">
-        <ion-title class="font-extrabold text-[#002d4b] text-sm">Detalles del Bulto</ion-title>
-        <ion-buttons slot="end">
-          <button (click)="closeDetailModal()"
-            class="text-slate-400 hover:text-slate-600 bg-transparent border-0 outline-none p-1">
-            <ion-icon name="close-outline" class="text-xl"></ion-icon>
-          </button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-
-    <ion-content class="ion-padding [--background:#f8fafc]">
-      @if (selectedGroupForModal()) {
-      @let group = selectedGroupForModal();
-      <div class="flex flex-col gap-4 max-w-[480px] mx-auto pb-8">
-
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3">
-          <div class="flex gap-3">
-            @if (group?.product?.image_url) {
-            <img [src]="group?.product?.image_url" referrerpolicy="no-referrer" alt="Product Image"
-              class="w-16 h-16 rounded-xl object-cover border border-slate-100 shrink-0" />
-            } @else {
-            <div class="w-16 h-16 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center shrink-0 text-slate-400">
-              <ion-icon name="cube-outline" class="text-xl"></ion-icon>
-            </div>
-            }
-            <div class="flex flex-col justify-center min-w-0">
-              <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Producto</span>
-              <div class="text-[#002d4b] font-extrabold text-sm leading-tight truncate">{{ group?.product?.name }}</div>
-              <div class="text-xs text-slate-500 mt-0.5 leading-tight truncate">{{ group?.product?.description || 'Sin descripción disponible.' }}</div>
-            </div>
-          </div>
-
-          <hr class="border-slate-100 my-0.5" />
-
-          <div class="grid grid-cols-2 gap-3 text-xs">
-            <div class="flex flex-col bg-slate-50 p-2.5 rounded-xl border border-slate-100/50">
-              <span class="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Presentación bulto</span>
-              <span class="font-extrabold text-[#002d4b] mt-0.5">{{ group?.product?.bulk_size }} Unidades</span>
-            </div>
-            <div class="flex flex-col bg-slate-50 p-2.5 rounded-xl border border-slate-100/50">
-              <span class="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Precio mayorista</span>
-              <span class="font-extrabold text-[#006b4d] mt-0.5">${{ group?.product?.price | number:'1.2-2' }} c/u</span>
-            </div>
-          </div>
-
-          <div class="flex justify-between items-center text-xs px-1">
-            <span class="text-slate-500 font-semibold">Estado logístico:</span>
-            <span class="font-bold text-[#002d4b] uppercase text-[10px] tracking-wider">{{ group?.status }}</span>
-          </div>
-          <div class="flex justify-between items-center text-xs px-1">
-            <span class="text-slate-500 font-semibold">Nodo de distribución:</span>
-            <span class="font-bold text-[#002d4b]">{{ group?.node?.name }}</span>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3">
-          <div class="flex justify-between items-center">
-            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Compradores ({{ group?.orders?.length || 0 }})</span>
-            <span class="text-xs font-black text-[#006b4d]">{{ group?.unitsBought }} / {{ group?.targetSize }} u. vendidas</span>
-          </div>
-
-          <hr class="border-slate-100 my-0.5" />
-
-          <div class="flex flex-col gap-2 max-h-[250px] overflow-y-auto pr-1">
-            @for (order of group?.orders; track order.id) {
-            <div class="flex justify-between items-center bg-slate-50/50 p-2.5 rounded-xl border border-slate-100/70 hover:bg-slate-50 transition-colors">
-              <div class="flex flex-col min-w-0">
-                <span class="font-extrabold text-xs text-[#002d4b] truncate">{{ order.buyerName }}</span>
-                <span class="text-[9px] text-slate-400 truncate mt-0.5">{{ order.buyerEmail }}</span>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="text-xs font-black text-[#002d4b] bg-white border border-slate-200 px-2 py-0.5 rounded-lg">
-                  {{ order.quantity }} u.
-                </span>
-                <span class="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded-full border" [ngClass]="{
-                  'bg-emerald-50 text-emerald-800 border-emerald-100': order.status === 'CONFIRMED',
-                  'bg-amber-50 text-amber-800 border-amber-100': order.status === 'PAYMENT_HELD',
-                  'bg-rose-50 text-rose-800 border-rose-100': order.status === 'CANCELLED',
-                  'bg-blue-50 text-blue-800 border-blue-100': order.status === 'PENDING'
-                }">
-                  {{ order.status === 'PAYMENT_HELD' ? 'Retenido' : order.status === 'CONFIRMED' ? 'Cobrado' : order.status }}
-                </span>
-              </div>
-            </div>
-            } @empty {
-            <div class="text-center py-6 text-xs text-slate-400">
-              No hay pedidos activos asociados a este bulto.
-            </div>
-            }
-          </div>
-        </div>
-
-        @if (canCancelGroup(group)) {
-        <ion-button expand="block" fill="outline" (click)="cancelGroup(group!)"
-          class="[--color:#dc2626] [--border-color:#fecaca] font-extrabold text-xs h-10 m-0 rounded-xl">
-          Cancelar Grupo
-        </ion-button>
-        }
-
-        <ion-button expand="block" fill="outline" (click)="closeDetailModal()"
-          class="[--color:#64748b] [--border-color:#e2e8f0] font-bold text-xs h-10 m-0 rounded-xl">
-          Cerrar Detalles
-        </ion-button>
-      </div>
-      }
-    </ion-content>
-  </ng-template>
-</ion-modal>
+<!-- Modal Compartido de Detalle del Bulto -->
+<app-bulto-detail-modal
+  [isOpen]="isDetailModalOpen()"
+  [group]="selectedGroupForModal()"
+  [canCancel]="canCancelGroup(selectedGroupForModal())"
+  (closed)="closeDetailModal()"
+  (cancelRequested)="cancelGroup($event)">
+</app-bulto-detail-modal>

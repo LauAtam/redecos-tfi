@@ -63,10 +63,12 @@ export interface BuyGroup {
   node?: Nodo;
   unitsBought: number;
   unitsLeft: number;
+  totalWholesaleAmount?: number;
   progress: number;
   orders?: {
     id: string;
     quantity: number;
+    unitPrice?: number;
     status: string;
     buyerName: string;
     buyerEmail: string;

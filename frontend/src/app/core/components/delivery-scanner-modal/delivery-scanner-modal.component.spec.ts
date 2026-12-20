@@ -225,5 +225,16 @@ describe('DeliveryScannerModalComponent', () => {
     component.pinControl.setValue('123456');
     await component.submitPin();
     expect(appFacadeSpy.confirmDelivery).toHaveBeenCalledTimes(2);
+
+    const dismissSpy = jasmine.createSpy('dismiss');
+    component.modal = { dismiss: dismissSpy } as any;
+    component.dismissModal();
+    expect(dismissSpy).toHaveBeenCalledTimes(1);
+
+    const closedSpy = spyOn(component.closed, 'emit');
+    component.modal = undefined;
+    component.dismissModal();
+    await Promise.resolve();
+    expect(closedSpy).toHaveBeenCalledTimes(1);
   });
 });

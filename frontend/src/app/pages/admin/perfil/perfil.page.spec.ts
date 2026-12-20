@@ -1,8 +1,11 @@
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NavController } from '@ionic/angular/standalone';
 import { PerfilPage } from './perfil.page';
 import { AppFacadeService } from '../../../app-facade.service';
+import { ConfirmService } from '../../../core/services/confirm.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { Profile } from '../../../core/models/auth.models';
 
 const getMockAdmin = (overrides?: Partial<Profile>): Profile => ({
@@ -16,14 +19,18 @@ const getMockAdmin = (overrides?: Partial<Profile>): Profile => ({
 
 describe('PerfilPage', () => {
   let router: Router;
-  let mockNavCtrl: jasmine.SpyObj<NavController>;
+  let mockConfirm: jasmine.SpyObj<ConfirmService>;
+  let mockToast: jasmine.SpyObj<ToastService>;
 
   const setup = async (user: Profile | null) => {
     const mockFacade = jasmine.createSpyObj<AppFacadeService>('AppFacadeService', ['logout'], {
-      currentUserValue: user,
+      currentUser: signal(user),
     });
     mockFacade.logout.and.resolveTo();
-    mockNavCtrl = jasmine.createSpyObj<NavController>('NavController', [
+    mockConfirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['confirm']);
+    mockConfirm.confirm.and.resolveTo(true);
+    mockToast = jasmine.createSpyObj<ToastService>('ToastService', ['showError', 'showSuccess']);
+    const mockNavCtrl = jasmine.createSpyObj<NavController>('NavController', [
       'navigateBack',
       'navigateForward',
     ]);
@@ -33,6 +40,8 @@ describe('PerfilPage', () => {
       providers: [
         provideRouter([]),
         { provide: AppFacadeService, useValue: mockFacade },
+        { provide: ConfirmService, useValue: mockConfirm },
+        { provide: ToastService, useValue: mockToast },
         { provide: NavController, useValue: mockNavCtrl },
       ],
     }).compileComponents();
@@ -46,37 +55,44 @@ describe('PerfilPage', () => {
     return { fixture, component, mockFacade };
   };
 
-  it('should populate admin details from currentUserValue', async () => {
+  it('should populate admin details reactively with friendly role label', async () => {
     const { component } = await setup(getMockAdmin());
 
-    expect(component.adminEmail).toBe('admin@redeco.test');
-    expect(component.adminName).toBe('Sofía Martínez');
-    expect(component.adminRole).toBe('ADMIN');
+    expect(component.adminEmail()).toBe('admin@redeco.test');
+    expect(component.adminName()).toBe('Sofía Martínez');
+    expect(component.adminRoleLabel()).toBe('Administrador');
   });
 
-  it('should fall back to Gestor de Red and ADMIN when name or role are empty', async () => {
-    const { component } = await setup(
-      getMockAdmin({ first_name: '', last_name: '', role: '' }),
-    );
+  it('should fall back to Administrador when name, role, or user are empty', async () => {
+    const { component } = await setup(getMockAdmin({ first_name: '', last_name: '', role: '' }));
+    expect(component.adminName()).toBe('Administrador');
+    expect(component.adminRoleLabel()).toBe('Administrador');
 
-    expect(component.adminName).toBe('Gestor de Red');
-    expect(component.adminRole).toBe('ADMIN');
+    TestBed.resetTestingModule();
+    const resNull = await setup(null);
+    expect(resNull.component.adminEmail()).toBe('');
+    expect(resNull.component.adminName()).toBe('Administrador');
+    expect(resNull.component.adminRoleLabel()).toBe('Administrador');
   });
 
-  it('should keep default values when no current user exists', async () => {
-    const { component } = await setup(null);
-
-    expect(component.adminEmail).toBe('');
-    expect(component.adminName).toBe('Administrador');
-    expect(component.adminRole).toBe('ADMIN');
-  });
-
-  it('should logout and navigate to /login', async () => {
+  it('should confirm logout, navigate to /login, cancel gracefully, and toast on error', async () => {
     const { component, mockFacade } = await setup(getMockAdmin());
 
+    mockConfirm.confirm.and.resolveTo(false);
     await component.logout();
+    expect(mockFacade.logout).not.toHaveBeenCalled();
 
-    expect(mockFacade.logout).toHaveBeenCalled();
+    mockConfirm.confirm.and.resolveTo(true);
+    await component.logout();
+    expect(mockFacade.logout).toHaveBeenCalledTimes(1);
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
+    expect(component.isLoggingOut()).toBeFalse();
+
+    mockFacade.logout.and.rejectWith(new Error('fail'));
+    await component.logout();
+    expect(mockToast.showError).toHaveBeenCalledWith(
+      'No se pudo cerrar la sesión. Intentá nuevamente.',
+    );
+    expect(component.isLoggingOut()).toBeFalse();
   });
 });
