@@ -33,6 +33,12 @@ export class BultoCardComponent {
     });
   }
 
+  get progressPercent(): number {
+    return this.group.targetSize > 0
+      ? Math.min(100, (this.group.unitsBought / this.group.targetSize) * 100)
+      : 0;
+  }
+
   onActionClick(type: string, event: Event) {
     event.stopPropagation();
     this.actionClicked.emit({ type, group: this.group });

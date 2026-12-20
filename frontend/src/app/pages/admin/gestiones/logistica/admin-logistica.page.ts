@@ -168,7 +168,14 @@ export class AdminLogisticaPage implements OnInit {
   getBultoActions(group: BuyGroup): BultoAction[] {
     const actions: BultoAction[] = [];
 
-    if (group.status === 'COMPLETED') {
+    if (group.status === 'OPEN') {
+      actions.push({
+        type: 'cancel',
+        label: 'Cancelar',
+        colorClass: '[--color:#dc2626]',
+        fill: 'clear',
+      });
+    } else if (group.status === 'COMPLETED') {
       actions.push({
         type: 'cancel',
         label: 'Cancelar',
@@ -280,12 +287,24 @@ export class AdminLogisticaPage implements OnInit {
     await this.updateStatus(group.id, 'READY_FOR_PICKUP', 'Bulto recibido en nodo. Clientes notificados para retiro.');
   }
 
+  canCancelGroup(group: BuyGroup | null): boolean {
+    return (
+      !!group &&
+      (group.status === 'OPEN' ||
+        group.status === 'COMPLETED' ||
+        group.status === 'PROCESSING_ORDER')
+    );
+  }
+
   async cancelGroup(group: BuyGroup) {
     if (
       confirm(
         '¿Estás seguro de cancelar este grupo de compra? Se liberarán y reembolsarán automáticamente los fondos autorizados a los clientes en Mercado Pago.',
       )
     ) {
+      if (this.selectedGroupForModal()?.id === group.id) {
+        this.closeDetailModal();
+      }
       await this.updateStatus(group.id, 'CANCELLED', 'Grupo cancelado y fondos liberados en Mercado Pago.');
     }
   }

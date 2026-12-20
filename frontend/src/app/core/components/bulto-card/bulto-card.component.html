@@ -1,6 +1,7 @@
 <div (click)="onCardClick()" class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden relative flex flex-col transition-all active:bg-slate-50/50 cursor-pointer">
   <!-- Indicador de color lateral por estado -->
   <div class="absolute left-0 top-0 bottom-0 w-1.5" [ngClass]="{
+         'bg-amber-500': group.status === 'OPEN',
          'bg-emerald-500': group.status === 'COMPLETED',
          'bg-blue-500': group.status === 'PROCESSING_ORDER',
          'bg-orange-500': group.status === 'SHIPPED',
@@ -19,6 +20,7 @@
 
       <!-- Badge de Estado NATIVO de Ionic compactado -->
       <ion-badge class="font-extrabold text-[8px] px-1.5 py-0.5 rounded-full shrink-0" [ngClass]="{
+          '[--background:#fef3c7] [--color:#b45309]': group.status === 'OPEN',
           '[--background:#e6f4f0] [--color:#006b4d]': group.status === 'COMPLETED',
           '[--background:#e6f2f7] [--color:#004b7c]': group.status === 'PROCESSING_ORDER',
           '[--background:#fef3e7] [--color:#b25e00]': group.status === 'SHIPPED',
@@ -27,6 +29,7 @@
           '[--background:#fef2f2] [--color:#991b1b]': group.status === 'CANCELLED'
         }">
         @switch (group.status) {
+          @case ('OPEN') { <span>En Curso</span> }
           @case ('COMPLETED') { <span>Completado</span> }
           @case ('PROCESSING_ORDER') { <span>Pedido</span> }
           @case ('SHIPPED') { <span>En Camino</span> }
@@ -43,8 +46,8 @@
       {{ group.product?.name }}
     </div>
 
-    <!-- Barra de Progreso y Cantidad (Solo se muestra en COMPLETED, que es previo al pedido al mayorista) -->
-    @if (group.status === 'COMPLETED') {
+    <!-- Barra de Progreso y Cantidad (Se muestra en OPEN y COMPLETED, previo al pedido al mayorista) -->
+    @if (group.status === 'OPEN' || group.status === 'COMPLETED') {
       <div class="bg-slate-50 border border-slate-100 rounded-xl p-2.5 flex flex-col gap-1.5">
         <div class="flex justify-between items-center text-[10px] font-bold text-[#002d4b]">
           <span class="flex items-center gap-1">
@@ -57,7 +60,7 @@
         <!-- Barra estética -->
         <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
           <div class="bg-[#006b4d] h-full rounded-full transition-all duration-300"
-            [style.width.%]="(group.unitsBought / group.targetSize) * 100">
+            [style.width.%]="progressPercent">
           </div>
         </div>
       </div>

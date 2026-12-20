@@ -175,8 +175,35 @@ describe('AdminLogisticaPage', () => {
     const shipped = component.getBultoActions(getMockGroup({ status: 'SHIPPED' }));
     expect(shipped.map((a) => a.type)).toEqual(['receive']);
 
-    expect(component.getBultoActions(getMockGroup({ status: 'OPEN' }))).toEqual([]);
+    expect(component.getBultoActions(getMockGroup({ status: 'OPEN' })).map((a) => a.type)).toEqual([
+      'cancel',
+    ]);
+    expect(component.getBultoActions(getMockGroup({ status: 'FINALIZED' }))).toEqual([]);
+    expect(component.getBultoActions(getMockGroup({ status: 'CANCELLED' }))).toEqual([]);
   });
+
+  it('should expose canCancelGroup only for cancellable statuses and close detail modal when cancelling that group', fakeAsync(() => {
+    expect(component.canCancelGroup(getMockGroup({ status: 'OPEN' }))).toBeTrue();
+    expect(component.canCancelGroup(getMockGroup({ status: 'COMPLETED' }))).toBeTrue();
+    expect(component.canCancelGroup(getMockGroup({ status: 'PROCESSING_ORDER' }))).toBeTrue();
+    expect(component.canCancelGroup(getMockGroup({ status: 'SHIPPED' }))).toBeFalse();
+    expect(component.canCancelGroup(getMockGroup({ status: 'READY_FOR_PICKUP' }))).toBeFalse();
+    expect(component.canCancelGroup(getMockGroup({ status: 'FINALIZED' }))).toBeFalse();
+    expect(component.canCancelGroup(getMockGroup({ status: 'CANCELLED' }))).toBeFalse();
+    expect(component.canCancelGroup(null)).toBeFalse();
+
+    const openGroup = getMockGroup({ id: 'g-open', status: 'OPEN' });
+    spyOn(window, 'confirm').and.returnValue(true);
+    component.openDetailModal(openGroup);
+    expect(component.isDetailModalOpen()).toBeTrue();
+
+    component.cancelGroup(openGroup);
+    tick();
+
+    expect(component.isDetailModalOpen()).toBeFalse();
+    expect(component.selectedGroupForModal()).toBeNull();
+    expect(mockFacade.updateBuyGroupStatus).toHaveBeenCalledWith('g-open', 'CANCELLED');
+  }));
 
   it('should route every bulto action through handleBultoAction', fakeAsync(() => {
     const group = getMockGroup({ id: 'g-act', status: 'COMPLETED' });

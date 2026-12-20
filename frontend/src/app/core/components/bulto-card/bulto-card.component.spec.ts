@@ -37,8 +37,9 @@ describe('BultoCardComponent', () => {
     component = fixture.componentInstance;
   });
 
-  it('should render COMPLETED progress bar and status labels across all states', () => {
+  it('should render OPEN and COMPLETED progress bar and status labels across all states', () => {
     const statuses: Array<{ status: BuyGroup['status']; label: string }> = [
+      { status: 'OPEN', label: 'En Curso' },
       { status: 'COMPLETED', label: 'Completado' },
       { status: 'PROCESSING_ORDER', label: 'Pedido' },
       { status: 'SHIPPED', label: 'En Camino' },
@@ -52,6 +53,26 @@ describe('BultoCardComponent', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.textContent).toContain(entry.label);
     }
+
+    fixture.componentRef.setInput(
+      'group',
+      getMockBuyGroup({ status: 'OPEN', unitsBought: 1, targetSize: 144 }),
+    );
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('1 / 144 Unidades');
+    expect(component.progressPercent).toBeCloseTo((1 / 144) * 100, 4);
+
+    fixture.componentRef.setInput(
+      'group',
+      getMockBuyGroup({ status: 'OPEN', unitsBought: 1, targetSize: 0 }),
+    );
+    expect(component.progressPercent).toBe(0);
+
+    fixture.componentRef.setInput(
+      'group',
+      getMockBuyGroup({ status: 'OPEN', unitsBought: 15, targetSize: 10 }),
+    );
+    expect(component.progressPercent).toBe(100);
 
     fixture.componentRef.setInput('group', getMockBuyGroup({ status: 'COMPLETED' }));
     fixture.detectChanges();

@@ -282,6 +282,13 @@
           </div>
         </div>
 
+        @if (canCancelGroup(group)) {
+        <ion-button expand="block" fill="outline" (click)="cancelGroup(group!)"
+          class="[--color:#dc2626] [--border-color:#fecaca] font-extrabold text-xs h-10 m-0 rounded-xl">
+          Cancelar Grupo
+        </ion-button>
+        }
+
         <ion-button expand="block" fill="outline" (click)="closeDetailModal()"
           class="[--color:#64748b] [--border-color:#e2e8f0] font-bold text-xs h-10 m-0 rounded-xl">
           Cerrar Detalles
