@@ -44,16 +44,25 @@
         </ion-item>
       </div>
 
-      <ion-button expand="block" color="danger" [disabled]="isLoggingOut()"
-        class="[--border-radius:12px] min-h-[48px] w-full font-bold normal-case mt-2 m-0"
-        (click)="logout()">
-        @if (isLoggingOut()) {
-        <ion-spinner name="crescent"></ion-spinner>
-        } @else {
-        <ion-icon slot="start" name="log-out-outline"></ion-icon>
-        Cerrar Sesión
-        }
-      </ion-button>
+      <div class="w-full flex flex-col gap-3 mt-2">
+        <ion-button expand="block" fill="outline"
+          class="[--color:#006b4d] [--border-color:#006b4d] [--border-radius:12px] min-h-[48px] w-full font-bold normal-case m-0"
+          (click)="goToClientView()">
+          <ion-icon slot="start" name="storefront-outline"></ion-icon>
+          Ir a vista de cliente
+        </ion-button>
+
+        <ion-button expand="block" color="danger" [disabled]="isLoggingOut()"
+          class="[--border-radius:12px] min-h-[48px] w-full font-bold normal-case m-0"
+          (click)="logout()">
+          @if (isLoggingOut()) {
+          <ion-spinner name="crescent"></ion-spinner>
+          } @else {
+          <ion-icon slot="start" name="log-out-outline"></ion-icon>
+          Cerrar Sesión
+          }
+        </ion-button>
+      </div>
     </div>
 
   </div>
