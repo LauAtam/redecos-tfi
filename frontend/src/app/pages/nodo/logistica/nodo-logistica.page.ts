@@ -1,40 +1,32 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
-import { NgClass, DecimalPipe } from '@angular/common';
-import { RouterModule } from '@angular/router';
 import {
   IonContent,
   IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
   IonButton,
   IonIcon,
   IonSegment,
   IonSegmentButton,
   IonSpinner,
-  IonModal,
-  IonBadge,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
-  arrowBackOutline,
   businessOutline,
   carOutline,
   cubeOutline,
   checkmarkCircleOutline,
-  alertCircleOutline,
   qrCodeOutline,
-  closeOutline,
-  refreshOutline,
-  peopleOutline,
-  checkmarkOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { BuyGroup } from '../../../core/models/auth.models';
 import { HeaderComponent } from '../../../core/components/header/header.component';
-import { BultoCardComponent, BultoAction } from '../../../core/components/bulto-card/bulto-card.component';
+import {
+  BultoCardComponent,
+  BultoAction,
+} from '../../../core/components/bulto-card/bulto-card.component';
+import { BultoDetailModalComponent } from '../../../core/components/bulto-detail-modal/bulto-detail-modal.component';
 import { DeliveryScannerModalComponent } from '../../../core/components/delivery-scanner-modal/delivery-scanner-modal.component';
+import { EmptyStateComponent } from '../../../core/components/empty-state/empty-state.component';
 
 @Component({
   selector: 'app-nodo-logistica',
@@ -42,29 +34,23 @@ import { DeliveryScannerModalComponent } from '../../../core/components/delivery
   styleUrls: ['./nodo-logistica.page.scss'],
   standalone: true,
   imports: [
-    NgClass,
-    DecimalPipe,
-    RouterModule,
     HeaderComponent,
     BultoCardComponent,
+    BultoDetailModalComponent,
     DeliveryScannerModalComponent,
+    EmptyStateComponent,
     IonContent,
     IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
     IonButton,
     IonIcon,
     IonSegment,
     IonSegmentButton,
     IonSpinner,
-    IonModal,
-    IonBadge,
   ],
 })
 export class NodoLogisticaPage implements OnInit {
-  private appFacadeService = inject(AppFacadeService);
-  private toastService = inject(ToastService);
+  private readonly appFacadeService = inject(AppFacadeService);
+  private readonly toastService = inject(ToastService);
 
   isLoading = signal<boolean>(false);
   selectedNodeId = signal<string>('');
@@ -80,17 +66,11 @@ export class NodoLogisticaPage implements OnInit {
 
   constructor() {
     addIcons({
-      arrowBackOutline,
       businessOutline,
       carOutline,
       cubeOutline,
       checkmarkCircleOutline,
-      alertCircleOutline,
       qrCodeOutline,
-      closeOutline,
-      refreshOutline,
-      peopleOutline,
-      checkmarkOutline,
     });
   }
 
@@ -101,7 +81,7 @@ export class NodoLogisticaPage implements OnInit {
     this.selectedNodeId.set(defaultNodeId);
 
     const { data: statsData } = await this.appFacadeService.getNodeDashboardStats(defaultNodeId);
-    if (statsData && statsData.node) {
+    if (statsData?.node) {
       this.nodeName.set(statsData.node.name);
     }
 
@@ -142,7 +122,7 @@ export class NodoLogisticaPage implements OnInit {
     }
   }
 
-  async onTabChange(event: any) {
+  onTabChange(event: any) {
     this.activeTab.set(event.detail.value);
   }
 
@@ -154,7 +134,7 @@ export class NodoLogisticaPage implements OnInit {
         type: 'receive',
         label: 'Recibir en Nodo',
         icon: 'cube-outline',
-        colorClass: '[--background:#e67e22] [--color:#ffffff]',
+        colorClass: '[--background:#b45309] [--background-hover:#92400e] [--color:#ffffff]',
       });
     }
 
@@ -168,7 +148,7 @@ export class NodoLogisticaPage implements OnInit {
         this.openDetailModal(group);
         break;
       case 'receive':
-        this.markAsReceived(group);
+        void this.markAsReceived(group);
         break;
       case 'deliver':
         this.startScanner();

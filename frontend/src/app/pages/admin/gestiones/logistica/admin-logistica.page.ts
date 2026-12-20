@@ -1,7 +1,4 @@
-import { Component, OnInit, signal, computed, inject } from '@angular/core';
-import { NgClass, DecimalPipe } from '@angular/common';
-import { RouterModule } from '@angular/router';
-import { NavController } from '@ionic/angular/standalone';
+import { Component, OnInit, ViewChild, signal, computed, inject } from '@angular/core';
 import {
   IonContent,
   IonHeader,
@@ -19,25 +16,28 @@ import {
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
-  arrowBackOutline,
   businessOutline,
   clipboardOutline,
   carOutline,
   cubeOutline,
   checkmarkCircleOutline,
-  alertCircleOutline,
   qrCodeOutline,
   closeOutline,
-  refreshOutline,
-  peopleOutline,
   timeOutline,
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../../app-facade.service';
+import { ConfirmService } from '../../../../core/services/confirm.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { BuyGroup, Nodo } from '../../../../core/models/auth.models';
 import { HeaderComponent } from '../../../../core/components/header/header.component';
-import { BultoCardComponent, BultoAction } from '../../../../core/components/bulto-card/bulto-card.component';
+import {
+  BultoCardComponent,
+  BultoAction,
+} from '../../../../core/components/bulto-card/bulto-card.component';
+import { BultoDetailModalComponent } from '../../../../core/components/bulto-detail-modal/bulto-detail-modal.component';
 import { DeliveryScannerModalComponent } from '../../../../core/components/delivery-scanner-modal/delivery-scanner-modal.component';
+import { EmptyStateComponent } from '../../../../core/components/empty-state/empty-state.component';
+import { formatArsCurrency, formatProductName } from '../../../../core/utils/format.util';
 
 @Component({
   selector: 'app-admin-logistica',
@@ -45,12 +45,11 @@ import { DeliveryScannerModalComponent } from '../../../../core/components/deliv
   styleUrls: ['./admin-logistica.page.scss'],
   standalone: true,
   imports: [
-    NgClass,
-    DecimalPipe,
-    RouterModule,
     HeaderComponent,
     BultoCardComponent,
+    BultoDetailModalComponent,
     DeliveryScannerModalComponent,
+    EmptyStateComponent,
     IonContent,
     IonHeader,
     IonToolbar,
@@ -67,11 +66,17 @@ import { DeliveryScannerModalComponent } from '../../../../core/components/deliv
   ],
 })
 export class AdminLogisticaPage implements OnInit {
-  private appFacadeService = inject(AppFacadeService);
-  private navCtrl = inject(NavController);
-  private toastService = inject(ToastService);
+  @ViewChild('consolidarModal') consolidarModal?: IonModal;
+
+  private readonly appFacadeService = inject(AppFacadeService);
+  private readonly confirmService = inject(ConfirmService);
+  private readonly toastService = inject(ToastService);
+
+  readonly formatCurrency = formatArsCurrency;
+  readonly formatProductName = formatProductName;
 
   isLoading = signal<boolean>(false);
+  loadError = signal<string | null>(null);
   nodos = signal<Nodo[]>([]);
   selectedNodeId = signal<string>('');
   activeTab = signal<'open' | 'order' | 'shipping' | 'pickup' | 'finalized'>('open');
@@ -84,34 +89,40 @@ export class AdminLogisticaPage implements OnInit {
 
   constructor() {
     addIcons({
-      arrowBackOutline,
       businessOutline,
       clipboardOutline,
       carOutline,
       cubeOutline,
       checkmarkCircleOutline,
-      alertCircleOutline,
       qrCodeOutline,
       closeOutline,
-      refreshOutline,
-      peopleOutline,
       timeOutline,
     });
   }
 
   async ngOnInit() {
+    await this.loadInitialData();
+  }
+
+  async loadInitialData() {
     this.isLoading.set(true);
+    this.loadError.set(null);
 
     const { data, error } = await this.appFacadeService.getNodos();
-    if (!error && data) {
-      this.nodos.set(data);
-      if (data.length > 0) {
-        this.selectedNodeId.set(data[0].id || '');
-      }
+    if (error) {
+      this.loadError.set(error.message || 'No se pudieron cargar los puntos de retiro.');
+      this.toastService.showError(error.message);
+      this.isLoading.set(false);
+      return;
+    }
+
+    const nodeList = data || [];
+    this.nodos.set(nodeList);
+    if (nodeList.length > 0 && !this.selectedNodeId()) {
+      this.selectedNodeId.set(nodeList[0].id || '');
     }
 
     await this.fetchGroups();
-    this.isLoading.set(false);
   }
 
   filteredBuyGroups = computed(() => {
@@ -136,33 +147,48 @@ export class AdminLogisticaPage implements OnInit {
     });
   });
 
-  async fetchGroups() {
-    const nodeId = this.selectedNodeId();
-    if (!nodeId) return;
+  wholesaleTotal(group: BuyGroup | null): number {
+    if (!group) return 0;
+    if (typeof group.totalWholesaleAmount === 'number') {
+      return group.totalWholesaleAmount;
+    }
+    return Math.round(group.unitsBought * Number(group.product?.price || 0) * 100) / 100;
+  }
 
+  async fetchGroups() {
     this.isLoading.set(true);
-    const { data, error } = await this.appFacadeService.listBuyGroups({ nodeId });
+    this.loadError.set(null);
+
+    const nodeId = this.selectedNodeId();
+    const { data, error } = await this.appFacadeService.listBuyGroups(
+      nodeId ? { nodeId } : undefined,
+    );
     this.isLoading.set(false);
 
     if (error) {
+      this.loadError.set(error.message || 'No se pudieron cargar los bultos.');
       this.toastService.showError(error.message);
     } else if (data) {
       this.buyGroups.set(data);
     }
   }
 
+  async retryLoad() {
+    if (this.nodos().length === 0) {
+      await this.loadInitialData();
+      return;
+    }
+    await this.fetchGroups();
+  }
+
   async onNodeChange(event: any) {
-    const nodeId = event.detail.value;
+    const nodeId = event.detail.value ?? '';
     this.selectedNodeId.set(nodeId);
     await this.fetchGroups();
   }
 
-  async onTabChange(event: any) {
+  onTabChange(event: any) {
     this.activeTab.set(event.detail.value);
-  }
-
-  goBack() {
-    this.navCtrl.navigateBack('/admin/gestiones');
   }
 
   getBultoActions(group: BuyGroup): BultoAction[] {
@@ -186,7 +212,7 @@ export class AdminLogisticaPage implements OnInit {
         actions.push({
           type: 'consolidate',
           label: 'Pedir a mayorista',
-          colorClass: '[--background:#006b4d] [--color:#ffffff]',
+          colorClass: '[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff]',
         });
       }
     } else if (group.status === 'PROCESSING_ORDER') {
@@ -200,18 +226,27 @@ export class AdminLogisticaPage implements OnInit {
         type: 'ship',
         label: 'Marcar Enviado',
         icon: 'car-outline',
-        colorClass: '[--background:#004b7c] [--color:#ffffff]',
+        colorClass: '[--background:#002d4b] [--background-hover:#00223a] [--color:#ffffff]',
       });
     } else if (group.status === 'SHIPPED') {
       actions.push({
         type: 'receive',
         label: 'Recibir en Nodo',
         icon: 'cube-outline',
-        colorClass: '[--background:#e67e22] [--color:#ffffff]',
+        colorClass: '[--background:#b45309] [--background-hover:#92400e] [--color:#ffffff]',
       });
     }
 
     return actions;
+  }
+
+  canCancelGroup(group: BuyGroup | null): boolean {
+    return (
+      !!group &&
+      (group.status === 'OPEN' ||
+        group.status === 'COMPLETED' ||
+        group.status === 'PROCESSING_ORDER')
+    );
   }
 
   handleBultoAction(event: { type: string; group: BuyGroup }) {
@@ -224,16 +259,13 @@ export class AdminLogisticaPage implements OnInit {
         this.openConsolidarModal(group);
         break;
       case 'cancel':
-        this.cancelGroup(group);
+        void this.cancelGroup(group);
         break;
       case 'ship':
-        this.markAsShipped(group);
+        void this.markAsShipped(group);
         break;
       case 'receive':
-        this.markAsReceived(group);
-        break;
-      case 'deliver':
-        this.startScanner();
+        void this.markAsReceived(group);
         break;
     }
   }
@@ -253,6 +285,14 @@ export class AdminLogisticaPage implements OnInit {
     this.isConsolidarModalOpen.set(true);
   }
 
+  dismissConsolidarModal() {
+    if (this.consolidarModal) {
+      this.consolidarModal.dismiss();
+    } else {
+      this.closeConsolidarModal();
+    }
+  }
+
   closeConsolidarModal() {
     this.isConsolidarModalOpen.set(false);
     this.selectedGroupForModal.set(null);
@@ -266,7 +306,7 @@ export class AdminLogisticaPage implements OnInit {
     this.isLoading.set(true);
 
     const { error } = await this.appFacadeService.consolidateBuyGroups({
-      nodeId: this.selectedNodeId(),
+      nodeId: group.nodeId || this.selectedNodeId(),
       groupIds: [group.id],
     });
 
@@ -280,33 +320,56 @@ export class AdminLogisticaPage implements OnInit {
   }
 
   async markAsShipped(group: BuyGroup) {
-    await this.updateStatus(group.id, 'SHIPPED', 'El bulto ha sido marcado como enviado por el mayorista.');
+    const confirmed = await this.confirmService.confirm({
+      header: 'Marcar como enviado',
+      message: `¿Confirmás que el bulto de "${this.formatProductName(group.product?.name)}" salió hacia el nodo? Se notificará a los compradores por correo.`,
+      confirmText: 'Sí, marcar enviado',
+      cancelText: 'Volver',
+    });
+    if (!confirmed) return;
+
+    await this.updateStatus(
+      group.id,
+      'SHIPPED',
+      'El bulto ha sido marcado como enviado por el mayorista.',
+    );
   }
 
   async markAsReceived(group: BuyGroup) {
-    await this.updateStatus(group.id, 'READY_FOR_PICKUP', 'Bulto recibido en nodo. Clientes notificados para retiro.');
-  }
+    const confirmed = await this.confirmService.confirm({
+      header: 'Recibir en nodo',
+      message: `¿Confirmás que el bulto de "${this.formatProductName(group.product?.name)}" ya llegó al nodo? Se notificará a los compradores para retirar.`,
+      confirmText: 'Sí, recibir en nodo',
+      cancelText: 'Volver',
+    });
+    if (!confirmed) return;
 
-  canCancelGroup(group: BuyGroup | null): boolean {
-    return (
-      !!group &&
-      (group.status === 'OPEN' ||
-        group.status === 'COMPLETED' ||
-        group.status === 'PROCESSING_ORDER')
+    await this.updateStatus(
+      group.id,
+      'READY_FOR_PICKUP',
+      'Bulto recibido en nodo. Clientes notificados para retiro.',
     );
   }
 
   async cancelGroup(group: BuyGroup) {
-    if (
-      confirm(
-        '¿Estás seguro de cancelar este grupo de compra? Se liberarán y reembolsarán automáticamente los fondos autorizados a los clientes en Mercado Pago.',
-      )
-    ) {
-      if (this.selectedGroupForModal()?.id === group.id) {
-        this.closeDetailModal();
-      }
-      await this.updateStatus(group.id, 'CANCELLED', 'Grupo cancelado y fondos liberados en Mercado Pago.');
+    const confirmed = await this.confirmService.confirm({
+      header: 'Cancelar grupo de compra',
+      message:
+        '¿Estás seguro de cancelar este grupo? Se liberarán o reembolsarán los fondos en Mercado Pago y se notificará a los compradores.',
+      confirmText: 'Sí, cancelar grupo',
+      cancelText: 'Volver',
+      destructive: true,
+    });
+    if (!confirmed) return;
+
+    if (this.isDetailModalOpen() && this.selectedGroupForModal()?.id === group.id) {
+      this.closeDetailModal();
     }
+    await this.updateStatus(
+      group.id,
+      'CANCELLED',
+      'Grupo cancelado y fondos liberados en Mercado Pago.',
+    );
   }
 
   private async updateStatus(id: string, status: string, successMessage: string) {

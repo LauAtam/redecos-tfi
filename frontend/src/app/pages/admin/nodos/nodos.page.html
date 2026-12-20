@@ -1,101 +1,110 @@
 <ion-header class="ion-no-border">
   <app-header [title]="showForm ? (isEditing ? 'Editar Nodo' : 'Nuevo Nodo') : 'Nodos de Retiro'"
-  [showCustomBack]="showForm" [showAdminAvatar]="!showForm" [defaultHref]="!showForm ? '/admin/gestiones' : null"
-  (customBack)="toggleForm(false)">
-</app-header>
+    [showCustomBack]="showForm" [showAdminAvatar]="!showForm" [defaultHref]="!showForm ? '/admin/gestiones' : null"
+    (customBack)="toggleForm(false)">
+  </app-header>
 </ion-header>
 
-<ion-content>
-  <div class="max-w-7xl mx-auto pt-2 pb-6 px-3 md:px-6">
+<ion-content class="[--background:#f8fafc]">
+  <div class="max-w-7xl mx-auto py-4 px-3 md:px-6 pb-24">
 
-    <!-- VISTA 1: LISTADO DE NODOS (Se muestra por defecto) -->
     @if (!showForm) {
-    <div class="flex flex-col">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-      <!-- Contenedor pegajoso para buscador y mapa con escudo de fondo sólido -->
-      <div
-        style="position: sticky; top: 0; z-index: 1000; background: #f8fafc; padding-top: 4px; padding-bottom: 12px; margin-bottom: 8px;"
-        class="flex flex-col gap-2">
-        <ion-searchbar placeholder="Buscar por nombre, dirección o encargado..." [value]="searchQuery"
-          (ionInput)="onSearchChange($event)"
-          class="[--background:#ffffff] [--placeholder-color:#94a3b8] [--icon-color:#94a3b8] [--border-radius:12px] p-0 text-xs font-semibold">
-        </ion-searchbar>
-        <div #listMapContainerRef id="list-map" class="map-container"
-          style="height: 250px; margin-bottom: 0; flex-shrink: 0; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);"></div>
+      <!-- Mapa (compacto arriba en mobile, fijo a la derecha en desktop) -->
+      <div class="lg:col-span-7 lg:order-2 lg:sticky lg:top-4">
+        <div #listMapContainerRef id="list-map" class="map-container h-[210px] lg:h-[calc(100dvh-160px)] lg:min-h-[420px]"></div>
       </div>
 
-      <div class="flex flex-col gap-1.5 pb-28">
+      <!-- Buscador + Listado -->
+      <div class="lg:col-span-5 lg:order-1 flex flex-col gap-3">
+        <ion-searchbar placeholder="Buscar por nombre, dirección o encargado..." [value]="searchQuery"
+          (ionInput)="onSearchChange($event)"
+          class="[--background:#ffffff] [--placeholder-color:#64748b] [--icon-color:#64748b] [--border-radius:12px] p-0 text-sm border border-slate-200 rounded-xl">
+        </ion-searchbar>
+
         @if (isLoading) {
-        <div class="flex justify-center py-10 text-gray-400">
-          <ion-spinner name="crescent"></ion-spinner>
+        <div class="flex justify-center py-12">
+          <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
         </div>
-        }
-
-        @if (!isLoading && filteredNodos.length === 0) {
-        <div class="flex flex-col items-center justify-center py-10 text-gray-400 gap-2">
-          <ion-icon name="search-outline" class="text-3xl text-gray-300"></ion-icon>
-          <p class="text-sm font-semibold m-0 text-gray-400">
-            {{ searchQuery ? 'No se encontraron resultados' : 'No hay nodos registrados todavía' }}
-          </p>
-        </div>
-        }
-
-        @for (nodo of filteredNodos; track nodo.id) {
-        <ion-card
-          class="m-0 rounded-[12px] bg-white border border-[#e8e8e8] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden transition-all duration-200"
-          button="true" (click)="openDetailModal(nodo)">
-          <ion-item lines="none"
-            class="[--background:transparent] [--padding-start:16px] [--padding-end:16px] [--inner-padding-end:0] py-2">
-            <div slot="start"
-              class="flex items-center justify-center w-12 h-12 rounded-[8px] bg-[#f1f5f9] text-[#002d4b] mr-2">
-              <ion-icon name="business-outline" class="text-[1.4rem]"></ion-icon>
-            </div>
-            <ion-label class="m-0">
-              <h2 class="m-0 mb-0.5 text-[1rem] font-bold text-[#002d4b]">{{ nodo.name }}</h2>
-              <p class="m-0 text-[#666] text-[0.9rem]">{{ nodo.address }}</p>
-              <small class="text-[#999] text-[0.8rem]">Responsable: {{ nodo.manager_name }}</small>
-              @if (userLatitude !== null && userLongitude !== null && nodo.latitude && nodo.longitude) {
-              <br>
-              <ion-text color="medium">
-                <small class="font-bold text-[#006b4d] text-[0.8rem]">
-                  A {{ getDistanceFormatted(nodo.latitude, nodo.longitude) }} de distancia
-                </small>
-              </ion-text>
+        } @else if (loadError) {
+        <app-empty-state
+          tone="error"
+          icon="alert-circle-outline"
+          title="No pudimos cargar los nodos"
+          [description]="loadError"
+          actionLabel="Reintentar"
+          (action)="loadNodos()">
+        </app-empty-state>
+        } @else if (filteredNodos.length === 0) {
+        <app-empty-state
+          icon="search-outline"
+          [title]="searchQuery ? 'Sin resultados para tu búsqueda' : 'No hay nodos registrados todavía'"
+          [description]="searchQuery ? 'Probá con otro nombre, calle o encargado.' : 'Tocá el botón + para dar de alta tu primer punto de retiro.'">
+        </app-empty-state>
+        } @else {
+        <div class="flex flex-col gap-2.5">
+          @for (nodo of filteredNodos; track nodo.id) {
+          <ion-card
+            class="m-0 redeco-card overflow-hidden transition-colors hover:border-[#006b4d]/40"
+            button="true" (click)="openDetailModal(nodo)">
+            <ion-item lines="none"
+              class="[--background:transparent] [--padding-start:16px] [--padding-end:12px] [--inner-padding-end:0] py-2.5">
+              <div slot="start"
+                class="flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 text-[#002d4b] mr-3 shrink-0">
+                <ion-icon name="business-outline" class="text-xl"></ion-icon>
+              </div>
+              <ion-label class="m-0">
+                <h2 class="m-0 mb-0.5 text-sm font-bold text-[#002d4b]">{{ nodo.name }}</h2>
+                <p class="m-0 text-slate-600 text-xs leading-snug">{{ nodo.address }}</p>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-600">
+                  <span>Resp.: {{ nodo.manager_name }}</span>
+                  <span class="inline-flex items-center gap-1 font-semibold text-[#002d4b]">
+                    <ion-icon name="people-outline"></ion-icon>
+                    {{ nodo.participants_count ?? 0 }} vecinos
+                  </span>
+                  @if (userLatitude !== null && userLongitude !== null && hasValidCoords(nodo)) {
+                  <span class="font-bold text-[#006b4d]">
+                    A {{ getDistanceFormatted(nodo.latitude, nodo.longitude) }}
+                  </span>
+                  }
+                </div>
+              </ion-label>
+              @if (hasValidCoords(nodo)) {
+              <ion-button slot="end" fill="clear" (click)="focusOnNode(nodo, $event)"
+                [attr.aria-label]="'Ubicar ' + nodo.name + ' en el mapa'"
+                class="[--color:#006b4d] min-w-[40px] min-h-[40px] m-0">
+                <ion-icon name="locate-outline" slot="icon-only"></ion-icon>
+              </ion-button>
               }
-            </ion-label>
-            @if (nodo.latitude && nodo.longitude) {
-            <ion-button slot="end" fill="clear" (click)="focusOnNode(nodo, $event)"
-              class="[--color:#006b4d] [--color-activated:#004d38] [--color-hover:#00805c] [--color-focused:#00805c] [--padding-start:8px] [--padding-end:8px] m-0">
-              <ion-icon name="locate-outline" slot="icon-only"></ion-icon>
-            </ion-button>
-            }
-          </ion-item>
-        </ion-card>
+            </ion-item>
+          </ion-card>
+          }
+        </div>
         }
       </div>
     </div>
-
     }
 
-    <!-- VISTA 2: FORMULARIO DE ALTA / EDICIÓN REFACTORIZADO -->
     @if (showForm) {
-    <app-nodo-form #nodoFormRef [isSaving]="isSaving" [isEditing]="isEditing" [errorMessage]="errorMessage"
-      (submitForm)="onSubmitForm($event)" (cancelForm)="toggleForm(false)">
-    </app-nodo-form>
+    <div class="max-w-3xl mx-auto">
+      <app-nodo-form #nodoFormRef [isSaving]="isSaving" [isEditing]="isEditing" [errorMessage]="errorMessage"
+        (submitForm)="onSubmitForm($event)" (cancelForm)="toggleForm(false)">
+      </app-nodo-form>
+    </div>
     }
 
   </div>
 
-  <!-- FAB flotante para agregar nodos -->
   @if (!showForm) {
   <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="ion-margin-bottom ion-margin-end">
-    <ion-fab-button (click)="toggleForm(true)" style="--background: #006b4d; --color: white;">
+    <ion-fab-button (click)="toggleForm(true)" aria-label="Agregar nuevo nodo"
+      class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff]">
       <ion-icon name="add-outline"></ion-icon>
     </ion-fab-button>
   </ion-fab>
   }
 
-  <!-- Modal de Detalle del Nodo Refactorizado -->
   <app-nodo-detail-modal [isOpen]="selectedNodo !== null" [nodo]="selectedNodo" (closeDetail)="closeDetailModal()"
     (edit)="onEditNodo($event)" (delete)="onDeleteNodo($event)">
   </app-nodo-detail-modal>

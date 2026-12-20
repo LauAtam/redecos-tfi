@@ -1,9 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
-import { AlertButton, AlertController, NavController } from '@ionic/angular/standalone';
+import { NavController } from '@ionic/angular/standalone';
 import { provideRouter } from '@angular/router';
 import * as L from 'leaflet';
 import { NodosPage } from './nodos.page';
 import { AppFacadeService } from '../../../app-facade.service';
+import { ConfirmService } from '../../../core/services/confirm.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Nodo } from '../../../core/models/auth.models';
 
@@ -22,8 +23,7 @@ describe('NodosPage', () => {
   let fixture: ComponentFixture<NodosPage>;
   let mockFacade: jasmine.SpyObj<AppFacadeService>;
   let mockToast: jasmine.SpyObj<ToastService>;
-  let mockAlertCtrl: jasmine.SpyObj<AlertController>;
-  let mockAlert: { present: jasmine.Spy };
+  let mockConfirm: jasmine.SpyObj<ConfirmService>;
   let geolocationSpy: jasmine.Spy | null;
 
   beforeEach(async () => {
@@ -42,9 +42,8 @@ describe('NodosPage', () => {
       'deleteNodo',
     ]);
     mockToast = jasmine.createSpyObj<ToastService>('ToastService', ['showSuccess', 'showError']);
-    mockAlert = { present: jasmine.createSpy('present').and.resolveTo() };
-    mockAlertCtrl = jasmine.createSpyObj<AlertController>('AlertController', ['create']);
-    mockAlertCtrl.create.and.resolveTo(mockAlert as unknown as HTMLIonAlertElement);
+    mockConfirm = jasmine.createSpyObj<ConfirmService>('ConfirmService', ['confirm']);
+    mockConfirm.confirm.and.resolveTo(true);
     const mockNavCtrl = jasmine.createSpyObj<NavController>('NavController', [
       'navigateBack',
       'navigateForward',
@@ -64,7 +63,7 @@ describe('NodosPage', () => {
         provideRouter([]),
         { provide: AppFacadeService, useValue: mockFacade },
         { provide: ToastService, useValue: mockToast },
-        { provide: AlertController, useValue: mockAlertCtrl },
+        { provide: ConfirmService, useValue: mockConfirm },
         { provide: NavController, useValue: mockNavCtrl },
       ],
     }).compileComponents();
@@ -189,11 +188,13 @@ describe('NodosPage', () => {
     });
     component.loadNodos();
     tick();
+    expect(component.loadError).toBe('Error al cargar nodos');
     expect(component.errorMessage).toBe('Error al cargar nodos');
 
     mockFacade.getNodos.and.resolveTo({ data: null, error: null });
     component.loadNodos();
     tick();
+    expect(component.loadError).toBeNull();
     expect(component.nodos).toEqual([]);
   }));
 
@@ -214,6 +215,15 @@ describe('NodosPage', () => {
 
     expect(component.userLatitude).toBe(-31.4201);
     expect(component.nodos[0].id).toBe('near');
+    const firstUserMarker = component.userLocationMarker;
+    expect(firstUserMarker).toBeDefined();
+    spyOn(firstUserMarker!, 'remove').and.callThrough();
+
+    // Calling geolocation callback again replaces the previous user location marker
+    successCb({ coords: { latitude: -31.422, longitude: -64.19 } } as GeolocationPosition);
+    expect(firstUserMarker!.remove).toHaveBeenCalledTimes(1);
+    expect(component.userLocationMarker).toBeDefined();
+    expect(component.userLocationMarker).not.toBe(firstUserMarker);
 
     const errorCb = geolocationSpy!.calls.mostRecent().args[1] as PositionErrorCallback;
     errorCb({ code: 1, message: 'Denied' } as GeolocationPositionError);
@@ -265,38 +275,55 @@ describe('NodosPage', () => {
     expect(mockToast.showError).toHaveBeenCalledWith('Error actualizando nodo');
   }));
 
-  it('should focus on node marker and stop event propagation', fakeAsync(() => {
-    mockFacade.getNodos.and.resolveTo({ data: [getMockNodo()], error: null });
+  it('should focus on node marker with string Decimal coordinates and validate coords helper', fakeAsync(() => {
+    const stringCoordNodo = getMockNodo({
+      latitude: '-31.420100' as unknown as number,
+      longitude: '-64.188800' as unknown as number,
+    });
+    mockFacade.getNodos.and.resolveTo({ data: [stringCoordNodo], error: null });
     fixture.detectChanges();
     tick(250);
+
+    expect(component.hasValidCoords(stringCoordNodo)).toBeTrue();
+    expect(component.hasValidCoords(getMockNodo({ latitude: undefined, longitude: undefined }))).toBeFalse();
+
+    const marker = component.listMarkers[0];
+    expect(marker).toBeDefined();
+    spyOn(marker, 'openPopup').and.callThrough();
 
     const event = { stopPropagation: jasmine.createSpy('stopPropagation') } as unknown as Event;
     component.focusOnNode(component.nodos[0], event);
     expect(event.stopPropagation).toHaveBeenCalled();
+    expect(marker.openPopup).toHaveBeenCalled();
   }));
 
-  it('should delete nodo via alert confirm handler and handle missing id and delete error', fakeAsync(() => {
+  it('should delete nodo via ConfirmService and handle cancel, missing id, and delete error', fakeAsync(() => {
     fixture.detectChanges();
     tick(250);
 
     // Missing id -> no-op
     component.onDeleteNodo(getMockNodo({ id: undefined }));
     tick();
-    expect(mockAlertCtrl.create).not.toHaveBeenCalled();
+    expect(mockConfirm.confirm).not.toHaveBeenCalled();
 
     const target = getMockNodo({ id: 'node-1', name: 'Nodo Centro' });
     component.nodos = [target];
     component.selectedNodo = target;
 
+    // User cancels confirmation
+    mockConfirm.confirm.and.resolveTo(false);
     component.onDeleteNodo(target);
     tick();
-    expect(mockAlert.present).toHaveBeenCalled();
+    expect(mockFacade.deleteNodo).not.toHaveBeenCalled();
 
-    const alertArgs = mockAlertCtrl.create.calls.mostRecent().args[0];
-    const deleteBtn = alertArgs?.buttons?.[1] as AlertButton;
-    deleteBtn.handler?.(undefined);
+    // User confirms deletion
+    mockConfirm.confirm.and.resolveTo(true);
+    component.onDeleteNodo(target);
     tick();
 
+    expect(mockConfirm.confirm).toHaveBeenCalledWith(
+      jasmine.objectContaining({ destructive: true, confirmText: 'Eliminar' }),
+    );
     expect(mockFacade.deleteNodo).toHaveBeenCalledWith('node-1');
     expect(component.nodos).toEqual([]);
     expect(component.selectedNodo).toBeNull();
@@ -306,7 +333,7 @@ describe('NodosPage', () => {
       success: false,
       error: { code: 'ERR', message: 'Error eliminando nodo' },
     });
-    deleteBtn.handler?.(undefined);
+    component.onDeleteNodo(target);
     tick();
     expect(mockToast.showError).toHaveBeenCalledWith('Error eliminando nodo');
   }));
@@ -327,12 +354,16 @@ describe('NodosPage', () => {
     component.listMarkers = [
       { remove: () => { throw new Error('marker fail'); } } as unknown as L.Marker,
     ];
+    component.userLocationMarker = {
+      remove: () => { throw new Error('user marker fail'); },
+    } as unknown as L.Marker;
     component.listMap = {
       remove: () => { throw new Error('map fail'); },
     } as unknown as L.Map;
     component.cleanupListMap();
-    expect(console.warn).toHaveBeenCalledTimes(2);
+    expect(console.warn).toHaveBeenCalledTimes(3);
     expect(component.listMap).toBeUndefined();
+    expect(component.userLocationMarker).toBeUndefined();
 
     // Test catch block inside ngOnDestroy
     const cleanupSpy = spyOn(component, 'cleanupListMap').and.throwError('destroy fail');

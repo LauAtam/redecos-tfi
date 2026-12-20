@@ -1,337 +1,557 @@
-<app-header [title]="showForm ? (isEditing ? 'Editar Producto' : 'Nuevo Producto') : 'Catálogo de Productos'"
-  [showCustomBack]="showForm" [showAdminAvatar]="!showForm" [defaultHref]="!showForm ? '/admin/gestiones' : null"
-  (customBack)="toggleForm(false)">
-</app-header>
+<ion-header class="ion-no-border">
+  <app-header
+    [title]="showForm ? (isEditing ? 'Editar producto' : 'Nuevo producto') : 'Catálogo de productos'"
+    [showCustomBack]="showForm"
+    [showAdminAvatar]="!showForm"
+    [defaultHref]="!showForm ? '/admin/gestiones' : null"
+    (customBack)="toggleForm(false)"
+  >
+  </app-header>
+</ion-header>
 
 <ion-content>
   <div class="max-w-7xl mx-auto py-4 px-3 md:px-6">
-
-    <!-- VISTA 1: LISTADO DE PRODUCTOS (Se muestra por defecto) -->
     @if (!showForm) {
-    <div class="flex flex-col h-full overflow-hidden">
+      <input
+        type="file"
+        #csvFileInput
+        accept=".csv"
+        (change)="onCsvFileSelected($event)"
+        class="hidden"
+      />
 
-      <!-- Input de archivo oculto para disparar la carga nativa -->
-      <input type="file" #csvFileInput accept=".csv" (change)="onCsvFileSelected($event)" style="display: none;" />
-
-      <!-- Barra de Acciones del Catálogo -->
-      <div class="flex justify-between items-center gap-2 mb-3 mt-1">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Acciones del Catálogo</span>
-        <ion-button fill="clear" size="small" class="[--color:#006b4d] font-bold text-xs m-0"
-          (click)="triggerCsvUpload()">
-          <ion-icon name="reader-outline" slot="start"></ion-icon>
-          Importar CSV
+      <div class="flex flex-wrap justify-between items-center gap-2 mb-1 mt-1">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+          Acciones del catálogo
+        </span>
+        <ion-button
+          fill="clear"
+          size="small"
+          [disabled]="isImportingCsv"
+          class="[--color:#006b4d] font-bold text-xs min-h-[36px] m-0"
+          (click)="triggerCsvUpload()"
+        >
+          @if (isImportingCsv) {
+            <ion-spinner name="crescent" slot="start" class="w-4 h-4 mr-1.5"></ion-spinner>
+            <span>Importando...</span>
+          } @else {
+            <ion-icon name="reader-outline" slot="start"></ion-icon>
+            <span>Importar CSV</span>
+          }
         </ion-button>
       </div>
+      <p class="text-xs text-slate-600 m-0 mb-3 leading-relaxed">
+        CSV: obligatorias <strong>Nombre_Producto</strong>, <strong>Precio_Mayorista</strong> y
+        <strong>Tamano_Bulto</strong>. Opcionales: Categoria, Descripcion, Precio_Minorista,
+        Stock, URL_Imagen.
+      </p>
 
-      <!-- Buscador con Debounce -->
-      <ion-searchbar placeholder="Buscar por nombre o descripción..." [value]="searchQuery" debounce="300"
-        (ionInput)="onSearch($event)" class="[--background:#f1f5f9] [--border-radius:12px] p-0 mb-3 text-sm">
+      <ion-searchbar
+        placeholder="Buscar por nombre o descripción..."
+        [value]="rawSearch"
+        (ionInput)="onSearch($event)"
+        class="[--background:#f1f5f9] [--border-radius:12px] p-0 mb-1 text-sm"
+      >
       </ion-searchbar>
+      @if (showMinSearchHint) {
+        <p class="text-xs text-slate-600 m-0 mb-3 px-1">
+          Escribí al menos 3 caracteres para buscar.
+        </p>
+      } @else {
+        <div class="mb-2"></div>
+      }
 
-      <!-- Selector Horizontal de Categorías (Scrollable) -->
       <div class="flex gap-1.5 overflow-x-auto pb-3 mb-2 -mx-2 px-2 scrollbar-none">
         <ion-chip
-          [class]="selectedCategoryId === null ? '[--background:#006b4d] [--color:#ffffff]' : '[--background:#f1f5f9] [--color:#475569]'"
+          [class]="
+            selectedCategoryId === null
+              ? '[--background:#006b4d] [--color:#ffffff]'
+              : '[--background:#f1f5f9] [--color:#334155]'
+          "
           (click)="selectCategory(null)"
-          class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap">
+          class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap min-h-[32px]"
+        >
           Todos
         </ion-chip>
         @for (cat of categorias; track cat.id) {
-        <ion-chip
-          [class]="selectedCategoryId === cat.id ? '[--background:#006b4d] [--color:#ffffff]' : '[--background:#f1f5f9] [--color:#475569]'"
-          (click)="selectCategory(cat.id)"
-          class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap">
-          {{ cat.name }}
-        </ion-chip>
+          <ion-chip
+            [class]="
+              selectedCategoryId === cat.id
+                ? '[--background:#006b4d] [--color:#ffffff]'
+                : '[--background:#f1f5f9] [--color:#334155]'
+            "
+            (click)="selectCategory(cat.id)"
+            class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap min-h-[32px]"
+          >
+            {{ cat.name }}
+          </ion-chip>
         }
       </div>
 
       @if (isLoading) {
-      <div class="py-12 ion-text-center">
-        <ion-spinner name="crescent"></ion-spinner>
-      </div>
-      }
-
-      @if (!isLoading && productos.length === 0) {
-      <div class="py-12 px-4 text-[#64748b] ion-text-center">
-        <div
-          class="inline-flex items-center justify-center w-[72px] h-[72px] rounded-full bg-[#f1f5f9] text-[#94a3b8] mb-4">
-          <ion-icon name="cube-outline" class="text-[2.2rem]"></ion-icon>
+        <div class="py-12 ion-text-center">
+          <ion-spinner name="crescent"></ion-spinner>
         </div>
-        <p class="m-0 text-[0.95rem] font-medium">El catálogo está vacío. ¡Cargá tu primer producto!</p>
-      </div>
       }
 
-      <!-- Tarjetas de Productos con Acciones y Vista Previa (Implementado con Listas Nativas de Ionic) -->
-      @if (!isLoading && productos.length > 0) {
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-4">
-        @for (prod of productos; track prod.id) {
-        <ion-card
-          class="m-0 rounded-[12px] bg-white border border-[#e8e8e8] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden transition-all duration-200"
-          button="true" (click)="showProductDetail(prod)">
-          <ion-item lines="none"
-            class="[--background:transparent] [--padding-start:16px] [--padding-end:16px] [--inner-padding-end:0] py-2">
-            @if (prod.image_url) {
-            <ion-thumbnail slot="start" class="w-12 h-12 m-0 [--border-radius:8px]">
-              <img [src]="prod.image_url" referrerpolicy="no-referrer" alt="Product Image"
-                class="object-cover rounded-[8px] w-full h-full" />
-            </ion-thumbnail>
-            }
-            @if (!prod.image_url) {
-            <div slot="start"
-              class="flex items-center justify-center w-12 h-12 rounded-[8px] bg-[#f1f5f9] text-[#002d4b] mr-2">
-              <ion-icon name="cube-outline" class="text-[1.4rem]"></ion-icon>
-            </div>
-            }
+      @if (!isLoading && loadError) {
+        <app-empty-state
+          icon="alert-circle-outline"
+          title="No pudimos cargar el catálogo"
+          [description]="loadError"
+          tone="error"
+          actionLabel="Reintentar"
+          (action)="loadProductos()"
+        ></app-empty-state>
+      }
 
-            <ion-label class="m-0">
-              <div class="flex items-center justify-between gap-2 mb-1">
-                <h2 class="m-0 text-[1rem] font-bold text-[#002d4b]">{{ formatProductName(prod.name) }}</h2>
-                @if (prod.categories) {
-                <span class="px-2 py-0.5 text-[0.75rem] font-semibold text-[#006b4d] bg-[#e6f4f0] rounded-full">
-                  {{ prod.categories.name }}
-                </span>
+      @if (!isLoading && !loadError && productos.length === 0 && hasActiveFilters) {
+        <app-empty-state
+          icon="cube-outline"
+          title="Sin resultados para tu búsqueda"
+          description="No encontramos productos que coincidan con el texto o la categoría seleccionada."
+          actionLabel="Limpiar filtros"
+          (action)="clearFilters()"
+        ></app-empty-state>
+      }
+
+      @if (!isLoading && !loadError && productos.length === 0 && !hasActiveFilters) {
+        <app-empty-state
+          icon="cube-outline"
+          title="El catálogo está vacío"
+          description="Cargá tu primer producto con el botón + o importá un archivo CSV para empezar."
+        ></app-empty-state>
+      }
+
+      @if (!isLoading && !loadError && productos.length > 0) {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-24">
+          @for (prod of productos; track prod.id) {
+            <ion-card
+              class="m-0 redeco-card overflow-hidden transition-colors hover:border-slate-300"
+              button="true"
+              (click)="showProductDetail(prod)"
+            >
+              <ion-item
+                lines="none"
+                class="[--background:transparent] [--padding-start:14px] [--padding-end:14px] [--inner-padding-end:0] py-2"
+              >
+                @if (prod.image_url) {
+                  <ion-thumbnail slot="start" class="w-12 h-12 m-0 [--border-radius:8px] shrink-0">
+                    <img
+                      [src]="prod.image_url"
+                      referrerpolicy="no-referrer"
+                      [alt]="formatProductName(prod.name)"
+                      class="object-cover rounded-[8px] w-full h-full"
+                    />
+                  </ion-thumbnail>
+                } @else {
+                  <div
+                    slot="start"
+                    class="flex items-center justify-center w-12 h-12 rounded-[8px] bg-slate-100 text-[#002d4b] mr-2 shrink-0"
+                  >
+                    <ion-icon name="cube-outline" class="text-[1.4rem]"></ion-icon>
+                  </div>
                 }
-              </div>
-              <div class="flex items-center justify-between gap-3 mt-1">
-                <div class="flex items-center gap-3">
-                  <span class="font-bold text-[#006b4d] text-[0.95rem]">{{ formatPrice(prod.price) }} <span
-                      class="text-[0.75rem] font-normal text-[#64748b]">(Bulto)</span></span>
-                  @if (prod.retail_price) {
-                  <span class="text-[#64748b] text-[0.85rem] font-medium">{{ formatPrice(prod.retail_price) }} <span
-                      class="text-[0.75rem] font-normal text-[#94a3b8]">(Ref. Minorista)</span></span>
-                  }
-                </div>
-                <!-- Badge de stock físico -->
-                <span class="px-2 py-0.5 text-[0.7rem] font-bold rounded-full select-none"
-                  [class]="prod.stock | stockBadgeClass">
-                  Stock: {{ prod.stock || 0 }}
-                </span>
-              </div>
-            </ion-label>
-          </ion-item>
-        </ion-card>
-        }
 
-        <!-- Scroll Infinito de Productos -->
-        @if (hasMoreProducts) {
-        <ion-infinite-scroll threshold="100px" (ionInfinite)="loadMore($event)">
-          <ion-infinite-scroll-content loadingSpinner="bubbles" loadingText="Cargando más productos...">
-          </ion-infinite-scroll-content>
-        </ion-infinite-scroll>
-        }
-      </div>
+                <ion-label class="m-0 ion-text-wrap">
+                  <div class="flex items-start justify-between gap-2 mb-1">
+                    <h2 class="m-0 text-sm font-bold text-[#002d4b] leading-snug">
+                      {{ formatProductName(prod.name) }}
+                    </h2>
+                    @if (prod.categories) {
+                      <span
+                        class="px-2 py-0.5 text-xs font-semibold text-[#006b4d] bg-[#e6f4f0] rounded-full shrink-0"
+                      >
+                        {{ prod.categories.name }}
+                      </span>
+                    }
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2 mt-1">
+                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span class="font-bold text-[#006b4d] text-sm tabular-nums">
+                        {{ formatPrice(prod.price) }}
+                        <span class="text-xs font-normal text-slate-600">c/u</span>
+                      </span>
+                      <span class="text-xs font-medium text-slate-600 tabular-nums">
+                        Bulto x{{ prod.bulk_size }}
+                      </span>
+                      @if (prod.retail_price) {
+                        <span class="text-xs text-slate-600 tabular-nums">
+                          Ref. {{ formatPrice(prod.retail_price) }}
+                        </span>
+                      }
+                    </div>
+                    <span
+                      class="px-2 py-0.5 text-xs font-bold rounded-full select-none tabular-nums"
+                      [class]="prod.stock | stockBadgeClass"
+                    >
+                      Stock: {{ prod.stock ?? 0 }}
+                    </span>
+                  </div>
+                </ion-label>
+              </ion-item>
+            </ion-card>
+          }
+        </div>
       }
-
-    </div>
     }
 
-    <!-- VISTA 2: FORMULARIO DE ALTA / EDICIÓN (Implementado con Componentes de Formulario Nativos de Ionic) -->
     @if (showForm) {
-    <ion-card
-      class="m-0 p-5 md:p-6 rounded-[20px] bg-white border border-[#e8e8e8] shadow-[0_4px_16px_rgba(0,0,0,0.02)] overflow-hidden">
-      <form [formGroup]="productoForm" (ngSubmit)="onSubmit()" class="w-full flex flex-col gap-4">
+      <ion-card class="m-0 p-5 md:p-6 redeco-card rounded-[20px] overflow-hidden max-w-3xl mx-auto">
+        @if (errorMessage) {
+          <div
+            role="alert"
+            class="mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-[#dc2626]"
+          >
+            {{ errorMessage }}
+          </div>
+        }
 
-        <ion-input label="Nombre del Producto" labelPlacement="stacked" fill="outline"
-          placeholder="Ej: Bolsón de Verduras" formControlName="name"
-          [errorText]="f['name'].errors?.['required'] ? 'El nombre es obligatorio.' : (f['name'].errors?.['minlength'] ? 'Mínimo 3 caracteres.' : '')"
-          [class.ion-invalid]="f['name'].touched && f['name'].invalid" [class.ion-touched]="f['name'].touched">
-        </ion-input>
-
-        <ion-textarea label="Descripción (Opcional)" labelPlacement="stacked" fill="outline"
-          placeholder="Detalles, peso o contenido del bolsón..." formControlName="description"
-          [errorText]="f['description'].errors?.['maxlength'] ? 'Máximo 200 caracteres.' : ''"
-          [class.ion-invalid]="f['description'].touched && f['description'].invalid"
-          [class.ion-touched]="f['description'].touched" rows="3">
-        </ion-textarea>
-
-        <div class="flex gap-4">
-          <ion-input label="Precio Mayorista" labelPlacement="stacked" fill="outline" placeholder="0.00" type="number"
-            formControlName="price"
-            [errorText]="f['price'].errors?.['required'] ? 'El precio es obligatorio.' : (f['price'].errors?.['min'] ? 'Debe ser mayor a 0.' : '')"
-            [class.ion-invalid]="f['price'].touched && f['price'].invalid" [class.ion-touched]="f['price'].touched"
-            class="flex-1">
+        <form [formGroup]="productoForm" (ngSubmit)="onSubmit()" class="w-full flex flex-col gap-4">
+          <ion-input
+            label="Nombre del producto"
+            labelPlacement="stacked"
+            fill="outline"
+            placeholder="Ej: Bolsón de verduras"
+            formControlName="name"
+            [errorText]="
+              f['name'].errors?.['required']
+                ? 'El nombre es obligatorio.'
+                : f['name'].errors?.['minlength']
+                  ? 'Mínimo 3 caracteres.'
+                  : ''
+            "
+            [class.ion-invalid]="f['name'].touched && f['name'].invalid"
+            [class.ion-touched]="f['name'].touched"
+          >
           </ion-input>
 
-          <ion-input label="Precio Minorista (Ref)" labelPlacement="stacked" fill="outline" placeholder="0.00"
-            type="number" formControlName="retail_price"
-            [errorText]="f['retail_price'].errors?.['min'] ? 'Debe ser mayor a 0.' : ''"
-            [class.ion-invalid]="f['retail_price'].touched && f['retail_price'].invalid"
-            [class.ion-touched]="f['retail_price'].touched" class="flex-1">
-          </ion-input>
-        </div>
+          <ion-textarea
+            label="Descripción (opcional)"
+            labelPlacement="stacked"
+            fill="outline"
+            placeholder="Detalles, peso o contenido del producto..."
+            formControlName="description"
+            [errorText]="f['description'].errors?.['maxlength'] ? 'Máximo 200 caracteres.' : ''"
+            [class.ion-invalid]="f['description'].touched && f['description'].invalid"
+            [class.ion-touched]="f['description'].touched"
+            rows="3"
+          >
+          </ion-textarea>
 
-        <div class="flex gap-4">
-          <ion-input label="Unidades por Bulto" labelPlacement="stacked" fill="outline" placeholder="10" type="number"
-            formControlName="bulk_size"
-            [errorText]="f['bulk_size'].errors?.['required'] ? 'El bulto es obligatorio.' : (f['bulk_size'].errors?.['min'] ? 'Mínimo 1 unidad.' : '')"
-            [class.ion-invalid]="f['bulk_size'].touched && f['bulk_size'].invalid"
-            [class.ion-touched]="f['bulk_size'].touched" class="flex-1">
-          </ion-input>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ion-input
+              label="Precio mayorista por unidad"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="0.00"
+              type="number"
+              formControlName="price"
+              [errorText]="
+                f['price'].errors?.['required']
+                  ? 'El precio es obligatorio.'
+                  : f['price'].errors?.['min']
+                    ? 'Debe ser mayor a 0.'
+                    : ''
+              "
+              [class.ion-invalid]="f['price'].touched && f['price'].invalid"
+              [class.ion-touched]="f['price'].touched"
+            >
+            </ion-input>
 
-          <ion-select label="Categoría" labelPlacement="stacked" fill="outline" placeholder="Seleccioná..."
-            formControlName="category_id" [class.ion-invalid]="f['category_id'].touched && f['category_id'].invalid"
-            [class.ion-touched]="f['category_id'].touched" class="flex-1">
-            @for (cat of categorias; track cat.id) {
-            <ion-select-option [value]="cat.id">{{ cat.name }}</ion-select-option>
-            }
-          </ion-select>
-        </div>
+            <ion-input
+              label="Precio minorista (ref.)"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="0.00"
+              type="number"
+              formControlName="retail_price"
+              [errorText]="f['retail_price'].errors?.['min'] ? 'Debe ser mayor a 0.' : ''"
+              [class.ion-invalid]="
+                (f['retail_price'].touched && f['retail_price'].invalid) ||
+                ((f['retail_price'].touched || f['price'].touched) &&
+                  productoForm.hasError('retailBelowPrice'))
+              "
+              [class.ion-touched]="f['retail_price'].touched"
+            >
+            </ion-input>
+          </div>
+          @if (
+            (f['retail_price'].touched || f['price'].touched) &&
+            productoForm.hasError('retailBelowPrice')
+          ) {
+            <p role="alert" class="text-xs font-medium text-[#dc2626] m-0 -mt-2">
+              El precio minorista de referencia no puede ser menor al precio mayorista.
+            </p>
+          }
 
-        <div class="flex gap-4">
-          <ion-input label="Stock Disponible" labelPlacement="stacked" fill="outline" placeholder="0" type="number"
-            formControlName="stock"
-            [errorText]="f['stock'].errors?.['required'] ? 'El stock es obligatorio.' : (f['stock'].errors?.['min'] ? 'No puede ser negativo.' : '')"
-            [class.ion-invalid]="f['stock'].touched && f['stock'].invalid" [class.ion-touched]="f['stock'].touched"
-            class="flex-1">
-          </ion-input>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ion-input
+              label="Unidades por bulto"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="10"
+              type="number"
+              formControlName="bulk_size"
+              [errorText]="
+                f['bulk_size'].errors?.['required']
+                  ? 'El bulto es obligatorio.'
+                  : f['bulk_size'].errors?.['min']
+                    ? 'Mínimo 1 unidad.'
+                    : f['bulk_size'].errors?.['pattern']
+                      ? 'Debe ser un número entero.'
+                      : ''
+              "
+              [class.ion-invalid]="f['bulk_size'].touched && f['bulk_size'].invalid"
+              [class.ion-touched]="f['bulk_size'].touched"
+            >
+            </ion-input>
 
-          <ion-input label="URL de Imagen (Opcional)" labelPlacement="stacked" fill="outline"
-            placeholder="https://ejemplo.com/imagen.jpg" type="url" formControlName="image_url"
-            [errorText]="f['image_url'].errors?.['pattern'] ? 'Ingresá una URL de imagen válida.' : ''"
-            [class.ion-invalid]="f['image_url'].touched && f['image_url'].invalid"
-            [class.ion-touched]="f['image_url'].touched" class="flex-1">
-          </ion-input>
-        </div>
+            <ion-select
+              label="Categoría"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="Seleccioná..."
+              formControlName="category_id"
+              [class.ion-invalid]="f['category_id'].touched && f['category_id'].invalid"
+              [class.ion-touched]="f['category_id'].touched"
+            >
+              @for (cat of categorias; track cat.id) {
+                <ion-select-option [value]="cat.id">{{ cat.name }}</ion-select-option>
+              }
+            </ion-select>
+          </div>
 
-        <div class="flex justify-end items-center gap-3 mt-4">
-          <ion-button fill="clear" color="medium" (click)="toggleForm(false)" [disabled]="isSaving">
-            Cancelar
-          </ion-button>
-          <ion-button type="submit" [disabled]="isSaving"
-            class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold normal-case m-0">
-            @if (!isSaving && !isEditing) {
-            <ion-icon slot="start" name="add-outline"></ion-icon>
-            }
-            @if (!isSaving && isEditing) {
-            <ion-icon slot="start" name="checkmark-outline"></ion-icon>
-            }
-            @if (!isSaving) {
-            <span>{{ isEditing ? 'Guardar Cambios' : 'Agregar' }}</span>
-            }
-            @if (isSaving) {
-            <ion-spinner name="crescent"></ion-spinner>
-            }
-          </ion-button>
-        </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <ion-input
+              label="Stock disponible"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="0"
+              type="number"
+              formControlName="stock"
+              [errorText]="
+                f['stock'].errors?.['required']
+                  ? 'El stock es obligatorio.'
+                  : f['stock'].errors?.['min']
+                    ? 'No puede ser negativo.'
+                    : f['stock'].errors?.['pattern']
+                      ? 'Debe ser un número entero.'
+                      : ''
+              "
+              [class.ion-invalid]="f['stock'].touched && f['stock'].invalid"
+              [class.ion-touched]="f['stock'].touched"
+            >
+            </ion-input>
 
-      </form>
-    </ion-card>
+            <ion-input
+              label="URL de imagen (opcional)"
+              labelPlacement="stacked"
+              fill="outline"
+              placeholder="https://ejemplo.com/imagen.jpg"
+              type="url"
+              formControlName="image_url"
+              [errorText]="
+                f['image_url'].errors?.['pattern'] ? 'Ingresá una URL de imagen válida.' : ''
+              "
+              [class.ion-invalid]="f['image_url'].touched && f['image_url'].invalid"
+              [class.ion-touched]="f['image_url'].touched"
+            >
+            </ion-input>
+          </div>
+
+          <div class="flex justify-end items-center gap-3 mt-4">
+            <ion-button
+              fill="clear"
+              color="medium"
+              (click)="toggleForm(false)"
+              [disabled]="isSaving"
+              class="min-h-[44px] font-semibold"
+            >
+              Cancelar
+            </ion-button>
+            <ion-button
+              type="submit"
+              [disabled]="isSaving"
+              class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold normal-case m-0 px-6"
+            >
+              @if (!isSaving && !isEditing) {
+                <ion-icon slot="start" name="add-outline"></ion-icon>
+              }
+              @if (!isSaving && isEditing) {
+                <ion-icon slot="start" name="checkmark-outline"></ion-icon>
+              }
+              @if (!isSaving) {
+                <span>{{ isEditing ? 'Guardar cambios' : 'Agregar' }}</span>
+              }
+              @if (isSaving) {
+                <ion-spinner name="crescent"></ion-spinner>
+              }
+            </ion-button>
+          </div>
+        </form>
+      </ion-card>
     }
-
   </div>
 
-  <!-- Modal de Detalles / Vista Previa -->
-  <ion-modal [isOpen]="isDetailModalOpen" (didDismiss)="closeProductDetail()" [initialBreakpoint]="0.85"
-    [breakpoints]="[0, 0.85, 1]" [handle]="true">
+  @if (!showForm && !isLoading && !loadError && productos.length > 0 && hasMoreProducts) {
+    <ion-infinite-scroll threshold="100px" (ionInfinite)="loadMore($event)">
+      <ion-infinite-scroll-content
+        loadingSpinner="bubbles"
+        loadingText="Cargando más productos..."
+      >
+      </ion-infinite-scroll-content>
+    </ion-infinite-scroll>
+  }
+
+  <ion-modal
+    [isOpen]="isDetailModalOpen"
+    (didDismiss)="onDetailModalDismiss()"
+    [initialBreakpoint]="0.85"
+    [breakpoints]="[0, 0.85, 1]"
+    [handle]="true"
+  >
     <ng-template>
       <ion-header class="ion-no-border">
-        <ion-toolbar class="[--background:#ffffff] [--color:#002d4b] font-bold">
-          <ion-buttons slot="start">
-            <ion-button (click)="presentProductActionSheet()" title="Opciones">
-              <ion-icon slot="icon-only" name="ellipsis-vertical-outline"></ion-icon>
-            </ion-button>
-          </ion-buttons>
-          <ion-title class="text-[#002d4b]">Detalles del Producto</ion-title>
+        <ion-toolbar class="[--background:#ffffff] [--color:#002d4b] border-b border-slate-200">
+          <ion-title class="text-[#002d4b] font-bold">Detalles del producto</ion-title>
           <ion-buttons slot="end">
-            <ion-button (click)="closeProductDetail()">
+            <ion-button (click)="closeProductDetail()" aria-label="Cerrar detalle del producto">
               <ion-icon slot="icon-only" name="close-outline"></ion-icon>
             </ion-button>
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
 
-      <ion-content class="ion-padding">
+      <ion-content class="ion-padding [--background:#f8fafc]">
         @if (selectedProduct) {
-        <div
-          class="max-w-[500px] mx-auto min-h-full py-3 px-2 flex flex-col gap-4 max-[480px]:py-2 max-[480px]:px-1 max-[480px]:gap-3.5">
-
-          <!-- Imagen a tamaño completo o fallback -->
-          <div
-            class="w-full max-h-[180px] aspect-video rounded-[20px] overflow-hidden bg-gradient-to-b from-[#f8fafc] to-[#eef4f7] border border-[#e2e8f0] shadow-[inset_0_2px_8px_rgba(0,0,0,0.04)] flex items-center justify-center p-2 max-[480px]:max-h-[140px] max-[480px]:p-1.5">
-            @if (selectedProduct.image_url) {
-            <img [src]="selectedProduct.image_url" referrerpolicy="no-referrer" alt="Imagen del producto"
-              class="w-full h-full max-h-[180px] object-contain max-[480px]:max-h-[140px]" />
-            }
-            @if (!selectedProduct.image_url) {
-            <div class="flex items-center justify-center w-full h-full text-[#94a3b8]">
-              <ion-icon name="cube-outline" class="text-[4rem]"></ion-icon>
-            </div>
-            }
-          </div>
-
-          <!-- Ficha de Datos -->
-          <div
-            class="bg-white rounded-[18px] p-[18px] border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] flex flex-col gap-4 max-[480px]:p-4">
-            <h2
-              class="m-0 text-[1.35rem] font-extrabold text-[#002d4b] leading-snug tracking-[-0.01em] max-[480px]:text-[1.2rem]">
-              {{ formatProductName(selectedProduct.name) }}</h2>
-
-            @if (selectedProduct.categories) {
-            <div class="flex flex-col gap-1 mb-1">
-              <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Categoría</span>
-              <span class="text-[0.95rem] font-medium text-[#006b4d]">{{ selectedProduct.categories.name }}</span>
-            </div>
-            }
-
-            <div class="flex gap-4">
-              <div class="flex flex-col gap-1 mb-1 flex-1">
-                <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Precio
-                  Mayorista</span>
-                <span class="text-[0.95rem] font-medium text-[#1e293b]">{{ formatPrice(selectedProduct.price) }}</span>
-              </div>
-
-              @if (selectedProduct.retail_price) {
-              <div class="flex flex-col gap-1 mb-1 flex-1">
-                <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Precio Minorista
-                  (Ref)</span>
-                <span class="text-[0.95rem] font-medium text-[#1e293b]">{{ formatPrice(selectedProduct.retail_price)
-                  }}</span>
-              </div>
+          <div class="max-w-[500px] mx-auto min-h-full py-2 px-1 flex flex-col gap-4">
+            <div
+              class="w-full max-h-[180px] aspect-video rounded-[20px] overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center p-2"
+            >
+              @if (selectedProduct.image_url) {
+                <img
+                  [src]="selectedProduct.image_url"
+                  referrerpolicy="no-referrer"
+                  [alt]="formatProductName(selectedProduct.name)"
+                  class="w-full h-full max-h-[164px] object-contain"
+                />
+              } @else {
+                <div class="flex items-center justify-center w-full h-full text-slate-500">
+                  <ion-icon name="cube-outline" class="text-[3.5rem]"></ion-icon>
+                </div>
               }
             </div>
 
-            <div class="flex gap-4">
-              <div class="flex flex-col gap-1 mb-1 flex-1">
-                <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Tamaño del
-                  Bulto</span>
-                <span class="text-[0.95rem] font-medium text-[#1e293b]">{{ selectedProduct.bulk_size }} unidades</span>
+            <div class="redeco-card rounded-[18px] p-5 flex flex-col gap-4">
+              <h2 class="m-0 text-xl font-extrabold text-[#002d4b] leading-snug">
+                {{ formatProductName(selectedProduct.name) }}
+              </h2>
+
+              @if (selectedProduct.categories) {
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Categoría
+                  </span>
+                  <span class="text-sm font-semibold text-[#006b4d]">
+                    {{ selectedProduct.categories.name }}
+                  </span>
+                </div>
+              }
+
+              <div class="grid grid-cols-2 gap-4">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Precio mayorista c/u
+                  </span>
+                  <span class="text-sm font-bold text-[#002d4b] tabular-nums">
+                    {{ formatPrice(selectedProduct.price) }}
+                  </span>
+                </div>
+
+                @if (selectedProduct.retail_price) {
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                      Precio minorista (ref.)
+                    </span>
+                    <span class="text-sm font-medium text-slate-700 tabular-nums">
+                      {{ formatPrice(selectedProduct.retail_price) }}
+                    </span>
+                  </div>
+                }
               </div>
 
-              <div class="flex flex-col gap-1 mb-1 flex-1">
-                <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Stock
-                  Disponible</span>
-                <span class="px-2 py-0.5 text-[0.8rem] font-bold rounded-full w-fit mt-0.5"
-                  [class]="selectedProduct.stock | stockBadgeClass">
-                  {{ selectedProduct.stock || 0 }} unidades
+              <div class="grid grid-cols-2 gap-4">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Tamaño del bulto
+                  </span>
+                  <span class="text-sm font-medium text-slate-800 tabular-nums">
+                    {{ selectedProduct.bulk_size }} unidades
+                  </span>
+                </div>
+
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    Stock disponible
+                  </span>
+                  <span
+                    class="px-2 py-0.5 text-xs font-bold rounded-full w-fit mt-0.5 tabular-nums"
+                    [class]="selectedProduct.stock | stockBadgeClass"
+                  >
+                    {{ selectedProduct.stock ?? 0 }} unidades
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-0.5">
+                <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  Descripción
+                </span>
+                <span class="text-sm text-slate-800 leading-relaxed">
+                  {{
+                    selectedProduct.description ||
+                      'Este producto no cuenta con una descripción detallada por el momento.'
+                  }}
                 </span>
               </div>
             </div>
 
-            <div class="flex flex-col gap-1 mb-1">
-              <span class="text-[0.75rem] font-semibold uppercase tracking-[0.5px] text-[#64748b]">Descripción</span>
-              <span class="text-[0.95rem] font-medium text-[#1e293b]">{{ selectedProduct.description || 'Este producto
-                no cuenta con una descripción detallada por el momento.' }}</span>
+            <div class="flex flex-col gap-2.5 pb-4">
+              <ion-button
+                expand="block"
+                class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold text-sm normal-case m-0"
+                (click)="editProductFromDetail()"
+              >
+                Editar producto
+              </ion-button>
+
+              <ion-button
+                expand="block"
+                fill="outline"
+                color="danger"
+                class="[--border-radius:12px] h-12 font-bold text-sm normal-case m-0"
+                (click)="deleteProductFromDetail()"
+              >
+                <ion-icon name="trash-outline" slot="start"></ion-icon>
+                Eliminar producto
+              </ion-button>
             </div>
           </div>
-
-          <ion-button expand="block"
-            class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] mt-4 h-12 font-bold text-[0.95rem] normal-case shadow-[0_4px_10px_rgba(0,107,77,0.15)] mb-4"
-            (click)="editProductFromDetail()">
-            Editar Detalles
-          </ion-button>
-        </div>
         }
       </ion-content>
     </ng-template>
   </ion-modal>
 
-  <!-- FAB flotante para agregar productos -->
   @if (!showForm) {
-  <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="ion-margin-bottom ion-margin-end">
-    <ion-fab-button (click)="toggleForm(true)" class="[--background:#006b4d] [--color:white]">
-      <ion-icon name="add-outline"></ion-icon>
-    </ion-fab-button>
-  </ion-fab>
+    <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="ion-margin-bottom ion-margin-end">
+      <ion-fab-button
+        (click)="toggleForm(true)"
+        aria-label="Agregar producto"
+        class="[--background:#006b4d] [--color:white]"
+      >
+        <ion-icon name="add-outline"></ion-icon>
+      </ion-fab-button>
+    </ion-fab>
   }
 </ion-content>

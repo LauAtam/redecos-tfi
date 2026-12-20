@@ -3,144 +3,205 @@
 </ion-header>
 
 <ion-content class="[--background:#f8fafc] ion-padding">
-  <div class="max-w-7xl mx-auto py-4 px-2 md:px-4">
+  <div class="max-w-7xl mx-auto py-4 px-2 md:px-4 pb-20 flex flex-col gap-6">
 
-    <!-- Sección de Estadísticas de la Red -->
-    <div class="mb-4 text-[#002d4b]">
-      <h2 class="m-0 text-lg font-bold">Estado de la Red</h2>
+    <!-- Encabezado de Sección -->
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="m-0 text-lg font-bold text-[#002d4b]">Estado de la Red</h2>
+      <ion-button fill="outline" size="small" (click)="loadStats()" [disabled]="isLoadingStats"
+        class="[--color:#006b4d] [--border-color:#cbd5e1] [--border-radius:10px] font-semibold text-xs min-h-[36px] normal-case m-0">
+        <ion-icon name="refresh-outline" slot="start" class="mr-1"></ion-icon>
+        Actualizar
+      </ion-button>
     </div>
 
-    <div class="grid grid-cols-2 gap-4 mb-6">
-      <!-- Tarjeta 1: Productos -->
-      <ion-card
-        class="m-0 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-2">
+    @if (loadError) {
+    <app-empty-state
+      tone="error"
+      icon="alert-circle-outline"
+      title="No pudimos cargar el resumen"
+      [description]="loadError"
+      actionLabel="Reintentar"
+      (action)="loadStats()">
+    </app-empty-state>
+    } @else {
+
+    <!-- Tarjetas KPI -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <ion-card button="true" (click)="goToSection('/admin/productos')"
+        class="m-0 redeco-card p-4 flex flex-col gap-3 transition-colors hover:border-[#006b4d]/40">
         <div class="flex items-center justify-between w-full">
-          <div class="flex items-center justify-center w-10 h-10 rounded-[12px] bg-[#e6f2f7] text-[#004b7c]">
-            <ion-icon name="cube-outline" class="text-[1.3rem]"></ion-icon>
+          <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-sky-50 text-[#002d4b]">
+            <ion-icon name="cube-outline" class="text-xl"></ion-icon>
           </div>
-          <span class="text-[0.7rem] font-bold uppercase tracking-[0.5px] text-[#64748b]">Catálogo</span>
+          <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">Catálogo</span>
         </div>
-        <div class="mt-2">
-          <div class="m-0 text-[2rem] font-extrabold text-[#002d4b] leading-none">
+        <div>
+          <div class="m-0 text-3xl font-extrabold text-[#002d4b] leading-none tabular-nums">
             @if (isLoadingStats) {
-            <ion-spinner name="crescent" class="h-6 w-6"></ion-spinner>
+            <ion-spinner name="crescent" class="h-6 w-6 text-[#006b4d]"></ion-spinner>
             } @else {
-            {{ totalProductos }}
+            {{ activeProductos }}
             }
           </div>
-          <div class="m-0 text-[0.85rem] text-[#64748b] mt-1 font-medium">Productos Activos</div>
+          <div class="m-0 text-sm text-slate-600 mt-1.5 font-medium">
+            Productos con Stock
+            @if (!isLoadingStats) {
+            <span class="text-xs text-slate-600"> · de {{ totalProductos }} en catálogo</span>
+            }
+          </div>
         </div>
       </ion-card>
 
-      <!-- Tarjeta 2: Nodos -->
-      <ion-card
-        class="m-0 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-2">
+      <ion-card button="true" (click)="goToSection('/admin/nodos')"
+        class="m-0 redeco-card p-4 flex flex-col gap-3 transition-colors hover:border-[#006b4d]/40">
         <div class="flex items-center justify-between w-full">
-          <div class="flex items-center justify-center w-10 h-10 rounded-[12px] bg-[#e6f4f0] text-[#006b4d]">
-            <ion-icon name="business-outline" class="text-[1.3rem]"></ion-icon>
+          <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-50 text-[#006b4d]">
+            <ion-icon name="business-outline" class="text-xl"></ion-icon>
           </div>
-          <span class="text-[0.7rem] font-bold uppercase tracking-[0.5px] text-[#64748b]">Nodos</span>
+          <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">Nodos</span>
         </div>
-        <div class="mt-2">
-          <div class="m-0 text-[2rem] font-extrabold text-[#002d4b] leading-none">
+        <div>
+          <div class="m-0 text-3xl font-extrabold text-[#002d4b] leading-none tabular-nums">
             @if (isLoadingStats) {
-            <ion-spinner name="crescent" class="h-6 w-6"></ion-spinner>
+            <ion-spinner name="crescent" class="h-6 w-6 text-[#006b4d]"></ion-spinner>
             } @else {
             {{ totalNodos }}
             }
           </div>
-          <div class="m-0 text-[0.85rem] text-[#64748b] mt-1 font-medium">Puntos de Retiro</div>
+          <div class="m-0 text-sm text-slate-600 mt-1.5 font-medium">Puntos de Retiro</div>
         </div>
       </ion-card>
     </div>
 
-    <!-- Comisiones y Finanzas del Administrador -->
-    <div class="mb-3 text-[#002d4b]">
-      <h2 class="m-0 text-lg font-bold">Finanzas y Comisiones</h2>
-    </div>
+    <!-- Finanzas y Comisiones de la Red -->
+    <section class="flex flex-col gap-3">
+      <h2 class="m-0 text-lg font-bold text-[#002d4b]">Finanzas y Comisiones</h2>
 
-    <ion-card
-      class="m-0 mb-6 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-3">
-      <!-- Ventas Totales -->
-      <div class="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
-        <div class="flex items-center gap-2">
-          <div class="flex items-center justify-center w-8 h-8 rounded-[8px] bg-[#e6f2f7] text-[#004b7c]">
-            <ion-icon name="stats-chart-outline" class="text-[1.1rem]"></ion-icon>
+      <div class="redeco-card p-4 flex flex-col gap-3">
+        <!-- Ventas Totales -->
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+          <div class="flex items-center gap-2.5">
+            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-sky-50 text-[#002d4b]">
+              <ion-icon name="stats-chart-outline" class="text-lg"></ion-icon>
+            </div>
+            <span class="text-sm font-bold text-[#002d4b]">Ventas Totales</span>
           </div>
-          <span class="text-[0.85rem] font-bold text-[#002d4b]">Ventas Totales</span>
+          @if (isLoadingStats) {
+          <ion-spinner name="crescent" class="h-5 w-5 text-[#002d4b]"></ion-spinner>
+          } @else {
+          <span class="text-lg font-extrabold text-[#002d4b] tabular-nums">
+            {{ formatCurrency(totalSales) }}
+          </span>
+          }
         </div>
-        <span class="text-[1.1rem] font-extrabold text-[#004b7c]">
-          {{ totalSales | currency:'ARS':'symbol-narrow':'1.2-2' }}
-        </span>
-      </div>
 
-      <!-- Ahorro Colectivo -->
-      <div class="flex items-center justify-between pb-3 border-b border-[#f1f5f9]">
-        <div class="flex items-center gap-2">
-          <div class="flex items-center justify-center w-8 h-8 rounded-[8px] bg-emerald-50 text-[#006b4d]">
-            <ion-icon name="people-outline" class="text-[1.1rem]"></ion-icon>
+        <!-- Ahorro Colectivo -->
+        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+          <div class="flex items-center gap-2.5">
+            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-[#006b4d]">
+              <ion-icon name="people-outline" class="text-lg"></ion-icon>
+            </div>
+            <span class="text-sm font-bold text-[#002d4b]">Ahorro Generado</span>
           </div>
-          <span class="text-[0.85rem] font-bold text-[#002d4b]">Ahorro Generado</span>
+          @if (isLoadingStats) {
+          <ion-spinner name="crescent" class="h-5 w-5 text-[#006b4d]"></ion-spinner>
+          } @else {
+          <span class="text-lg font-extrabold text-[#006b4d] tabular-nums">
+            {{ formatCurrency(totalSavings) }}
+          </span>
+          }
         </div>
-        <span class="text-[1.1rem] font-extrabold text-[#006b4d]">
-          {{ totalSavings | currency:'ARS':'symbol-narrow':'1.2-2' }}
-        </span>
-      </div>
 
-      <!-- Comisiones Nodo -->
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="flex items-center justify-center w-8 h-8 rounded-[8px] bg-emerald-50 text-[#006b4d]">
-            <ion-icon name="cash-outline" class="text-[1.1rem]"></ion-icon>
+        <!-- Comisiones de la Red (10%) -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-emerald-50 text-[#006b4d]">
+              <ion-icon name="cash-outline" class="text-lg"></ion-icon>
+            </div>
+            <span class="text-sm font-bold text-[#002d4b]">Comisiones de la Red (10%)</span>
           </div>
-          <span class="text-[0.85rem] font-bold text-[#002d4b]">Comisiones Acumuladas</span>
+          @if (isLoadingStats) {
+          <ion-spinner name="crescent" class="h-5 w-5 text-[#006b4d]"></ion-spinner>
+          } @else {
+          <span class="text-xl font-extrabold text-[#006b4d] tabular-nums">
+            {{ formatCurrency(comisionesAcumuladas) }}
+          </span>
+          }
         </div>
-        <span class="text-[1.25rem] font-extrabold text-[#006b4d]">
-          {{ comisionesAcumuladas | currency:'ARS':'symbol-narrow':'1.2-2' }}
-        </span>
       </div>
-    </ion-card>
+    </section>
 
-    <!-- Informes y Gráficos Visuales -->
-    <div class="mb-3 text-[#002d4b]">
-      <h2 class="m-0 text-lg font-bold">Gráficos de Rendimiento</h2>
-    </div>
+    <!-- Gráficos de Rendimiento -->
+    <section class="flex flex-col gap-3">
+      <h2 class="m-0 text-lg font-bold text-[#002d4b]">Gráficos de Rendimiento</h2>
 
-    <!-- Gráfico 1: Ganancias Globales -->
-    <ion-card
-      class="m-0 mb-4 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-2">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-2.5 h-2.5 rounded-full bg-[#006b4d]"></div>
-        <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wider">1. Ventas y Comisiones de la Red</span>
-      </div>
-      <div class="relative h-[220px] w-full">
-        <canvas #earningsCanvas></canvas>
-      </div>
-    </ion-card>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Ventas y Comisiones de la Red -->
+        <div class="redeco-card p-4 flex flex-col gap-3 lg:col-span-2">
+          <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-[#006b4d]"></div>
+            <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wide">Ventas y Comisiones de la Red</span>
+          </div>
+          @if (isLoadingStats) {
+          <div class="h-[240px] flex items-center justify-center">
+            <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
+          </div>
+          } @else if (!hasEarningsData) {
+          <div class="h-[200px] flex items-center justify-center text-xs text-slate-600 text-center px-4">
+            Todavía no hay ventas confirmadas en los últimos 6 meses.
+          </div>
+          } @else {
+          <div class="relative h-[240px] w-full">
+            <canvas #earningsCanvas></canvas>
+          </div>
+          }
+        </div>
 
-    <!-- Gráfico 2: Ranking de Nodos -->
-    <ion-card
-      class="m-0 mb-4 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-2">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-2.5 h-2.5 rounded-full bg-[#002d4b]"></div>
-        <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wider">2. Ranking de Nodos más Activos</span>
-      </div>
-      <div class="relative h-[220px] w-full">
-        <canvas #nodeRankingCanvas></canvas>
-      </div>
-    </ion-card>
+        <!-- Ranking de Nodos más Activos -->
+        <div class="redeco-card p-4 flex flex-col gap-3">
+          <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-[#002d4b]"></div>
+            <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wide">Ranking de Nodos más Activos</span>
+          </div>
+          @if (isLoadingStats) {
+          <div class="h-[240px] flex items-center justify-center">
+            <ion-spinner name="crescent" class="text-[#002d4b]"></ion-spinner>
+          </div>
+          } @else if (!hasNodeRankingData) {
+          <div class="h-[200px] flex items-center justify-center text-xs text-slate-600 text-center px-4">
+            Sin ventas registradas por nodo todavía.
+          </div>
+          } @else {
+          <div class="relative h-[240px] w-full">
+            <canvas #nodeRankingCanvas></canvas>
+          </div>
+          }
+        </div>
 
-    <!-- Gráfico 3: Tasa de Consolidación -->
-    <ion-card
-      class="m-0 mb-6 rounded-[18px] bg-white border border-[#e8e8e8] shadow-[0_4px_12px_rgba(0,0,0,0.02)] p-4 flex flex-col gap-2">
-      <div class="flex items-center gap-2 mb-2">
-        <div class="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></div>
-        <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wider">3. Tasa de Éxito de Consolidación</span>
+        <!-- Tasa de Éxito de Consolidación -->
+        <div class="redeco-card p-4 flex flex-col gap-3">
+          <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-[#0ea5e9]"></div>
+            <span class="text-xs font-bold text-[#002d4b] uppercase tracking-wide">Tasa de Éxito de Consolidación</span>
+          </div>
+          @if (isLoadingStats) {
+          <div class="h-[240px] flex items-center justify-center">
+            <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
+          </div>
+          } @else if (!hasConsolidationData) {
+          <div class="h-[200px] flex items-center justify-center text-xs text-slate-600 text-center px-4">
+            Aún no hay grupos de compra para calcular la tasa.
+          </div>
+          } @else {
+          <div class="relative h-[240px] w-full">
+            <canvas #consolidationSuccessCanvas></canvas>
+          </div>
+          }
+        </div>
       </div>
-      <div class="relative h-[220px] w-full">
-        <canvas #consolidationSuccessCanvas></canvas>
-      </div>
-    </ion-card>
+    </section>
 
+    }
   </div>
 </ion-content>

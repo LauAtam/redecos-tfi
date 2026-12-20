@@ -3,56 +3,58 @@
 </ion-header>
 
 <ion-content class="[--background:#f8fafc] ion-padding">
-  <div class="max-w-3xl mx-auto py-6 px-3">
+  <div class="max-w-xl mx-auto py-6 px-2">
 
-    <!-- Tarjeta de Perfil -->
-    <ion-card
-      class="m-0 p-6 rounded-[20px] bg-white border border-[#e8e8e8] shadow-[0_4px_16px_rgba(0,0,0,0.02)] flex flex-col items-center gap-5">
-
-      <!-- Avatar circular -->
+    <div class="redeco-card p-6 flex flex-col items-center gap-5">
       <div
-        class="flex items-center justify-center w-24 h-24 rounded-full bg-[#f1f5f9] text-[#002d4b] border-2 border-[#006b4d] shadow-sm">
-        <ion-icon name="person-outline" class="text-[3rem]"></ion-icon>
+        class="flex items-center justify-center w-24 h-24 rounded-full bg-slate-100 text-[#002d4b] border-2 border-[#006b4d]">
+        <ion-icon name="person-outline" class="text-5xl"></ion-icon>
       </div>
 
       <div class="w-full text-center">
-        <h2 class="m-0 text-xl font-bold text-[#002d4b]">{{ adminName }}</h2>
-        <span class="inline-block px-3 py-1 text-[0.8rem] font-bold text-[#006b4d] bg-[#e6f4f0] rounded-full mt-2">
-          Gestor de Redeco
+        <h2 class="m-0 text-xl font-bold text-[#002d4b]">{{ adminName() }}</h2>
+        <span class="inline-block px-3 py-1 text-xs font-bold text-[#006b4d] bg-emerald-50 border border-emerald-200 rounded-full mt-2">
+          {{ adminRoleLabel() }}
         </span>
       </div>
 
-      <div class="w-full border-t border-[#f1f5f9] pt-4 flex flex-col gap-3">
+      <div class="w-full border-t border-slate-200 pt-4 flex flex-col gap-3">
         <ion-item lines="none" class="[--background:transparent] [--padding-start:0] [--inner-padding-end:0]">
           <div slot="start"
-            class="flex items-center justify-center w-10 h-10 rounded-[8px] bg-[#f8fafc] text-[#64748b] mr-2">
-            <ion-icon name="mail-outline" class="text-[1.2rem]"></ion-icon>
+            class="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-600 mr-3">
+            <ion-icon name="mail-outline" class="text-xl"></ion-icon>
           </div>
           <ion-label>
-            <p class="text-[0.75rem] text-[#64748b] m-0">Correo Electrónico</p>
-            <h3 class="text-[0.95rem] font-medium text-[#002d4b] m-0 mt-0.5">{{ adminEmail }}</h3>
+            <p class="text-xs text-slate-600 m-0 font-medium">Correo Electrónico</p>
+            <h3 class="text-sm font-semibold text-[#002d4b] m-0 mt-0.5 break-all">
+              {{ adminEmail() || 'No disponible' }}
+            </h3>
           </ion-label>
         </ion-item>
 
         <ion-item lines="none" class="[--background:transparent] [--padding-start:0] [--inner-padding-end:0]">
           <div slot="start"
-            class="flex items-center justify-center w-10 h-10 rounded-[8px] bg-[#f8fafc] text-[#64748b] mr-2">
-            <ion-icon name="shield-checkmark-outline" class="text-[1.2rem]"></ion-icon>
+            class="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-600 mr-3">
+            <ion-icon name="shield-checkmark-outline" class="text-xl"></ion-icon>
           </div>
           <ion-label>
-            <p class="text-[0.75rem] text-[#64748b] m-0">Rol del Sistema</p>
-            <h3 class="text-[0.95rem] font-medium text-[#002d4b] m-0 mt-0.5">{{ adminRole }}</h3>
+            <p class="text-xs text-slate-600 m-0 font-medium">Rol del Sistema</p>
+            <h3 class="text-sm font-semibold text-[#002d4b] m-0 mt-0.5">{{ adminRoleLabel() }}</h3>
           </ion-label>
         </ion-item>
       </div>
 
-      <ion-button expand="block" color="danger" class="[--border-radius:12px] h-12 w-full font-bold mt-4"
+      <ion-button expand="block" color="danger" [disabled]="isLoggingOut()"
+        class="[--border-radius:12px] min-h-[48px] w-full font-bold normal-case mt-2 m-0"
         (click)="logout()">
+        @if (isLoggingOut()) {
+        <ion-spinner name="crescent"></ion-spinner>
+        } @else {
         <ion-icon slot="start" name="log-out-outline"></ion-icon>
         Cerrar Sesión
+        }
       </ion-button>
-
-    </ion-card>
+    </div>
 
   </div>
 </ion-content>
