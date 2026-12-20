@@ -1,0 +1,126 @@
+<ion-modal [isOpen]="isOpen" (didDismiss)="onDidDismiss()" [initialBreakpoint]="0.85" [breakpoints]="[0, 0.85, 1]"
+  [handle]="true">
+  <ng-template>
+    <ion-header class="ion-no-border">
+      <ion-toolbar class="[--background:#ffffff] border-b border-slate-200 px-2">
+        <ion-title class="font-extrabold text-[#002d4b] text-sm">Detalles del Bulto</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="dismiss()" aria-label="Cerrar detalles del bulto" class="[--color:#475569]">
+            <ion-icon slot="icon-only" name="close-outline" class="text-xl"></ion-icon>
+          </ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+
+    <ion-content class="ion-padding [--background:#f8fafc]">
+      @if (group) {
+      <div class="flex flex-col gap-4 max-w-[500px] mx-auto pb-8">
+
+        <div class="redeco-card p-4 flex flex-col gap-3">
+          <div class="flex gap-3 items-center">
+            @if (group.product?.image_url) {
+            <img [src]="group.product?.image_url" referrerpolicy="no-referrer"
+              [alt]="formatProductName(group.product?.name) || 'Imagen del producto'"
+              class="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0" />
+            } @else {
+            <div
+              class="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 text-slate-600">
+              <ion-icon name="cube-outline" class="text-2xl"></ion-icon>
+            </div>
+            }
+            <div class="flex flex-col justify-center min-w-0">
+              <span class="text-xs font-semibold text-slate-600 uppercase tracking-wide">Producto</span>
+              <div class="text-[#002d4b] font-extrabold text-sm leading-tight truncate">
+                {{ formatProductName(group.product?.name) }}
+              </div>
+              <div class="text-xs text-slate-600 mt-0.5 leading-snug line-clamp-2">
+                {{ group.product?.description || 'Sin descripción disponible.' }}
+              </div>
+            </div>
+          </div>
+
+          <hr class="border-slate-200 my-0.5" />
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="flex flex-col bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <span class="text-xs font-semibold text-slate-600">Tamaño del grupo</span>
+              <span class="font-extrabold text-[#002d4b] mt-0.5 tabular-nums">{{ group.targetSize }} unidades</span>
+            </div>
+            <div class="flex flex-col bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <span class="text-xs font-semibold text-slate-600">Precio unitario actual</span>
+              <span class="font-extrabold text-[#006b4d] mt-0.5 tabular-nums">
+                {{ formatCurrency(group.product?.price) }} c/u
+              </span>
+            </div>
+          </div>
+
+          <div class="flex justify-between items-center text-xs gap-2 pt-1">
+            <span class="text-slate-600 font-semibold">Estado logístico</span>
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border"
+              [ngClass]="group.status | buyGroupStatusClass">
+              {{ group.status | buyGroupStatusLabel }}
+            </span>
+          </div>
+
+          @if (group.node?.name) {
+          <div class="flex justify-between items-center text-xs gap-2">
+            <span class="text-slate-600 font-semibold">Punto de retiro</span>
+            <span class="font-bold text-[#002d4b] text-right">{{ group.node?.name }}</span>
+          </div>
+          }
+        </div>
+
+        <div class="redeco-card p-4 flex flex-col gap-3">
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-xs font-bold text-slate-600 uppercase tracking-wide">
+              Compradores ({{ group.orders?.length || 0 }})
+            </span>
+            <span class="text-xs font-extrabold text-[#006b4d] tabular-nums">
+              {{ group.unitsBought }} / {{ group.targetSize }} u.
+            </span>
+          </div>
+
+          <hr class="border-slate-200 my-0.5" />
+
+          <div class="flex flex-col gap-2 max-h-[260px] overflow-y-auto pr-1">
+            @for (order of group.orders; track order.id) {
+            <div class="flex justify-between items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div class="flex flex-col min-w-0">
+                <span class="font-bold text-xs text-[#002d4b] truncate">{{ order.buyerName }}</span>
+                <span class="text-xs text-slate-600 truncate mt-0.5">{{ order.buyerEmail }}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span
+                  class="text-xs font-extrabold text-[#002d4b] bg-white border border-slate-200 px-2 py-0.5 rounded-lg tabular-nums">
+                  {{ order.quantity }} u.
+                </span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded-full border"
+                  [ngClass]="order.status | orderStatusClass">
+                  {{ order.status | orderStatusLabel }}
+                </span>
+              </div>
+            </div>
+            } @empty {
+            <div class="text-center py-6 text-xs text-slate-600">
+              No hay pedidos activos asociados a este bulto.
+            </div>
+            }
+          </div>
+        </div>
+
+        @if (canCancel) {
+        <ion-button expand="block" fill="outline" (click)="onCancelClick()"
+          class="[--color:#dc2626] [--border-color:#fca5a5] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0">
+          Cancelar Grupo
+        </ion-button>
+        }
+
+        <ion-button expand="block" fill="outline" (click)="dismiss()"
+          class="[--color:#475569] [--border-color:#cbd5e1] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0">
+          Cerrar
+        </ion-button>
+      </div>
+      }
+    </ion-content>
+  </ng-template>
+</ion-modal>

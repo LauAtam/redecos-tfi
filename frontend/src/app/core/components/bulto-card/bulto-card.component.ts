@@ -1,15 +1,20 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { NgClass } from '@angular/common';
-import { IonBadge, IonIcon, IonButton } from '@ionic/angular/standalone';
+import { IonIcon, IonButton } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { carOutline, cubeOutline, qrCodeOutline, peopleOutline } from 'ionicons/icons';
 import { BuyGroup } from '../../models/auth.models';
+import { formatProductName } from '../../utils/format.util';
+import {
+  BuyGroupStatusClassPipe,
+  BuyGroupStatusLabelPipe,
+} from '../../pipes/buy-group-status.pipe';
 
 export interface BultoAction {
   type: string;
   label: string;
   icon?: string;
-  colorClass: string; // Ej: '[--background:#006b4d] [--color:#ffffff]'
+  colorClass: string;
   fill?: 'clear' | 'solid' | 'outline';
 }
 
@@ -17,19 +22,21 @@ export interface BultoAction {
   selector: 'app-bulto-card',
   templateUrl: './bulto-card.component.html',
   standalone: true,
-  imports: [NgClass, IonBadge, IonIcon, IonButton]
+  imports: [NgClass, IonIcon, IonButton, BuyGroupStatusLabelPipe, BuyGroupStatusClassPipe],
 })
 export class BultoCardComponent {
   @Input({ required: true }) group!: BuyGroup;
   @Input() actions: BultoAction[] = [];
   @Output() actionClicked = new EventEmitter<{ type: string; group: BuyGroup }>();
 
+  readonly formatProductName = formatProductName;
+
   constructor() {
     addIcons({
       carOutline,
       cubeOutline,
       qrCodeOutline,
-      peopleOutline
+      peopleOutline,
     });
   }
 

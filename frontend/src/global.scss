@@ -47,8 +47,35 @@ body {
 
 body {
 	margin: 0;
-	background: #f8f9fa;
+	background: #f8fafc;
+	color: #0f172a;
 	padding: 0;
+}
+
+::selection {
+	background: rgba(0, 107, 77, 0.18);
+	color: #002d4b;
+}
+
+:focus-visible {
+	outline: 2px solid #006b4d;
+	outline-offset: 2px;
+}
+
+.tabular-nums {
+	font-variant-numeric: tabular-nums;
+}
+
+.redeco-card {
+	background: var(--redeco-surface);
+	border: 1px solid var(--redeco-border);
+	border-radius: 16px;
+	box-shadow: none;
+}
+
+.alert-button-confirm-danger {
+	color: #dc2626 !important;
+	font-weight: 700 !important;
 }
 
 @media (max-width: 480px) {
