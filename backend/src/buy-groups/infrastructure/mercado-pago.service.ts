@@ -195,6 +195,20 @@ export class MercadoPagoService {
     idempotencyKey?: string,
     paymentTypeId?: 'credit_card' | 'debit_card',
     externalReference?: string,
+    options?: {
+      payerFirstName?: string;
+      payerLastName?: string;
+      itemId?: string;
+      itemDescription?: string;
+      itemCategoryId?: string;
+      itemQuantity?: number;
+      itemUnitPrice?: number;
+      deviceId?: string;
+      statementDescriptor?: string;
+      payerIdentificationType?: string;
+      payerIdentificationNumber?: string;
+      payerRegistrationDate?: string | Date;
+    },
   ): Promise<{ id: string; status: string }> {
     if (this.assertNotFailingOpenInProduction()) {
       this.logger.warn('Simulando orden pre-autorizada en Mercado Pago (entorno no productivo).');
@@ -206,12 +220,52 @@ export class MercadoPagoService {
       const paymentType = this.resolveCardPaymentType(paymentMethodId, paymentTypeId);
       const formattedAmount = Number(amount).toFixed(2);
 
+      // El token de una tarjeta guardada solo se acepta con su customer_id, y Orders API
+      // rechaza combinar customer_id con email (el email ya pertenece al customer).
+      const payer: Record<string, any> = customerId ? { customer_id: customerId } : { email };
+      if (options?.payerFirstName || options?.payerLastName) {
+        payer.first_name = options.payerFirstName;
+        payer.last_name = options.payerLastName;
+      }
+      if (options?.payerIdentificationType || options?.payerIdentificationNumber) {
+        payer.identification = {
+          type: options.payerIdentificationType ?? '',
+          number: options.payerIdentificationNumber ?? '',
+        };
+      }
+
+      const additionalInfo: Record<string, any> = {};
+      if (options?.payerRegistrationDate) {
+        const registrationDate = new Date(options.payerRegistrationDate);
+        if (!Number.isNaN(registrationDate.getTime())) {
+          additionalInfo['payer.registration_date'] = registrationDate.toISOString();
+        }
+      }
+
+      const items: Array<Record<string, any>> | undefined =
+        options?.itemId || options?.itemDescription || options?.itemCategoryId || options?.itemQuantity || options?.itemUnitPrice
+          ? [
+              {
+                external_code: String(options.itemId || '').replace(/-/g, '').slice(0, 30),
+                title: options.itemDescription || '',
+                description: options.itemDescription || '',
+                ...(options.itemCategoryId ? { category_id: String(options.itemCategoryId) } : {}),
+                ...(options.itemQuantity ? { quantity: Number(options.itemQuantity) } : {}),
+                ...(options.itemUnitPrice
+                  ? { unit_price: Number(options.itemUnitPrice).toFixed(2) }
+                  : {}),
+              },
+            ]
+          : undefined;
+
       const requestBody: Record<string, any> = {
         type: 'online',
         processing_mode: 'automatic',
         external_reference: (externalReference || effectiveIdempotencyKey).slice(0, 64),
         total_amount: formattedAmount,
-        payer: customerId ? { customer_id: customerId } : { email },
+        payer,
+        ...(items ? { items } : {}),
+        ...(Object.keys(additionalInfo).length ? { additional_info: additionalInfo } : {}),
         transactions: {
           payments: [
             {
@@ -221,6 +275,9 @@ export class MercadoPagoService {
                 type: paymentType,
                 token,
                 installments: 1,
+                ...(options?.statementDescriptor
+                  ? { statement_descriptor: options.statementDescriptor }
+                  : {}),
               },
             },
           ],
@@ -235,13 +292,18 @@ export class MercadoPagoService {
         `Enviando orden a MP (/v1/orders) | Monto: $${formattedAmount} | Método: ${paymentMethodId} (${paymentType}) | IdempotencyKey: ${effectiveIdempotencyKey}`,
       );
 
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${this.accessToken}`,
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': effectiveIdempotencyKey,
+      };
+      if (options?.deviceId) {
+        headers['X-Meli-Session-Id'] = options.deviceId;
+      }
+
       const response = await fetch(`${this.apiBaseUrl}/v1/orders`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': effectiveIdempotencyKey,
-        },
+        headers,
         body: JSON.stringify(requestBody),
         signal: AbortSignal.timeout(MP_TIMEOUT_MS),
       });
@@ -250,7 +312,13 @@ export class MercadoPagoService {
       const orderData = data?.data ?? data;
 
       if (this.hasOrderError(response, data)) {
-        this.logger.error(`Error en Mercado Pago al crear orden (HTTP ${response.status}).`);
+        const reasons = (Array.isArray(data?.errors) ? data.errors : [])
+          .flatMap((item: any) => [item?.code, ...(item?.details ?? [])])
+          .filter(Boolean)
+          .join(' | ');
+        this.logger.error(
+          `Error en Mercado Pago al crear orden (HTTP ${response.status}): ${reasons || 'sin detalle'}`,
+        );
         const error = new Error(
           data?.errors?.[0]?.message || data?.message || 'Error al comunicarse con Mercado Pago.',
         );
@@ -272,7 +340,45 @@ export class MercadoPagoService {
   }
 
   async cancelPayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
-    return this.postOrderAction(orderId, 'cancel', idempotencyKey, 'cancelar/liberar');
+    const cancelled = await this.postOrderAction(orderId, 'cancel', idempotencyKey, 'cancelar/liberar');
+    return cancelled || (await this.isPaymentAlreadyReleased(orderId));
+  }
+
+  /**
+   * Mercado Pago cancela solo las reservas que no se capturan a tiempo. En ese caso la orden puede
+   * seguir informando `waiting_capture` y rechazar la cancelación, por lo que se consulta el pago.
+   * Solo devuelve true si todos los pagos de la orden figuran sin fondos retenidos.
+   */
+  private async isPaymentAlreadyReleased(orderId: string): Promise<boolean> {
+    try {
+      const order = await this.getJson(`/v1/orders/${encodeURIComponent(orderId)}`);
+      const reference = (order?.data ?? order)?.external_reference;
+      if (!reference) return false;
+
+      const search = await this.getJson(
+        `/v1/payments/search?external_reference=${encodeURIComponent(reference)}`,
+      );
+      const payments: any[] = Array.isArray(search?.results) ? search.results : [];
+      const released =
+        payments.length > 0 &&
+        payments.every((payment) => ['cancelled', 'rejected'].includes(payment?.status));
+      if (released) {
+        this.logger.log(`La reserva de la orden ${orderId} ya estaba liberada en Mercado Pago.`);
+      }
+      return released;
+    } catch (error: any) {
+      this.logger.error(`No se pudo verificar la liberación de la orden ${orderId}: ${error.message}`);
+      return false;
+    }
+  }
+
+  private async getJson(path: string): Promise<any> {
+    const response = await fetch(`${this.apiBaseUrl}${path}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${this.accessToken}` },
+      signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+    });
+    return response.ok ? await this.parseJsonSafe(response) : null;
   }
 
   async refundPayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
@@ -303,6 +409,41 @@ export class MercadoPagoService {
       const data = await this.parseJsonSafe(response);
       return this.normalizeOrderStatus(data);
     } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Devuelve el documento del titular guardado en Mercado Pago, o null si no está disponible.
+   * Es un dato opcional para prevención de fraude: su ausencia nunca debe impedir el pago.
+   */
+  async getSavedCardIdentification(
+    customerId: string,
+    cardId: string,
+  ): Promise<{ type: string; number: string } | null> {
+    if (this.assertNotFailingOpenInProduction() || (!this.isProduction && customerId.includes('mock'))) {
+      return null;
+    }
+
+    try {
+      const response = await fetch(
+        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards/${encodeURIComponent(cardId)}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${this.accessToken}` },
+          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) {
+        this.logger.warn(`No se pudo consultar la tarjeta guardada (HTTP ${response.status}).`);
+        return null;
+      }
+
+      const card = await this.parseJsonSafe(response);
+      const { type, number } = card?.cardholder?.identification ?? {};
+      return type && number ? { type: String(type), number: String(number) } : null;
+    } catch (error: any) {
+      this.logger.warn(`Excepción al consultar la tarjeta guardada: ${error.message}`);
       return null;
     }
   }

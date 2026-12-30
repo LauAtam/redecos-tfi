@@ -7,6 +7,8 @@ import { MercadoPagoService } from './mercado-pago.service';
 import { MercadoPagoErrorMapper } from './mercado-pago-error.mapper';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 
+const STATEMENT_DESCRIPTOR = 'REDECO';
+
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   OPEN: ['CANCELLED'],
   COMPLETED: ['PROCESSING_ORDER', 'CANCELLED'],
@@ -422,6 +424,22 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     );
   }
 
+  private async resolvePayerIdentification(
+    userId: string,
+    customerId?: string | null,
+    savedCardId?: string,
+  ): Promise<{ type: string; number: string } | null> {
+    if (!customerId || !savedCardId) return null;
+
+    const card = await this.prisma.user_cards.findFirst({
+      where: { id: savedCardId, profile_id: userId },
+      select: { card_id: true },
+    });
+    return card
+      ? await this.mercadoPago.getSavedCardIdentification(customerId, card.card_id)
+      : null;
+  }
+
   async joinOrCreateGroup(userId: string, dto: JoinGroupDto): Promise<any> {
     if (dto.quantity <= 0) {
       throw new BadRequestException('La cantidad debe ser mayor a cero.');
@@ -430,7 +448,7 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     const [product, node, profile] = await Promise.all([
       this.prisma.productos.findUnique({
         where: { id: dto.productId },
-        select: { price: true, bulk_size: true, stock: true },
+        select: { id: true, price: true, bulk_size: true, stock: true, name: true, category_id: true },
       }),
       this.prisma.nodos.findUnique({
         where: { id: dto.nodeId },
@@ -438,7 +456,13 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
       }),
       this.prisma.profiles.findUnique({
         where: { id: userId },
-        select: { customer_id: true, email: true },
+        select: {
+          customer_id: true,
+          email: true,
+          first_name: true,
+          last_name: true,
+          created_at: true,
+        },
       }),
     ]);
 
@@ -474,6 +498,11 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
     let paymentResult: { id: string; status: string };
 
     try {
+      const identification = await this.resolvePayerIdentification(
+        userId,
+        profile?.customer_id,
+        dto.savedCardId,
+      );
       paymentResult = await this.mercadoPago.createPreauthorizedPayment(
         amount,
         dto.paymentToken,
@@ -483,6 +512,20 @@ export class PrismaBuyGroupsRepository implements BuyGroupsRepository {
         `preauth-${tempOrderId}`,
         dto.paymentTypeId,
         `redeco-order-${tempOrderId}`,
+        {
+          payerFirstName: profile?.first_name ?? undefined,
+          payerLastName: profile?.last_name ?? undefined,
+          payerIdentificationType: identification?.type,
+          payerIdentificationNumber: identification?.number,
+          payerRegistrationDate: profile?.created_at ?? undefined,
+          statementDescriptor: STATEMENT_DESCRIPTOR,
+          deviceId: dto.deviceId,
+          itemId: product.id,
+          itemDescription: product.name,
+          itemCategoryId: product.category_id ?? undefined,
+          itemQuantity: dto.quantity,
+          itemUnitPrice: unitPrice,
+        },
       );
     } catch (paymentError: any) {
       await this.prisma.group_orders.deleteMany({
