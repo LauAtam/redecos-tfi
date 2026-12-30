@@ -9,7 +9,7 @@
       <ion-icon name="card-outline" class="text-xl opacity-80"></ion-icon>
     </div>
     <div class="text-sm font-semibold tracking-[0.15em] font-mono my-2">
-      {{ cardNumber || '•••• •••• •••• ••••' }}
+      •••• •••• •••• ••••
     </div>
     <div class="flex justify-between items-end text-[10px] uppercase">
       <div class="flex flex-col min-w-0">
@@ -18,7 +18,7 @@
       </div>
       <div class="flex flex-col text-right">
         <span class="text-[8px] text-slate-300 tracking-wider">Vence</span>
-        <span class="font-bold">{{ cardExpiration || 'MM/AA' }}</span>
+        <span class="font-bold">MM/AA</span>
       </div>
     </div>
   </div>
@@ -34,24 +34,17 @@
 
     <div>
       <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Número de tarjeta</label>
-      <input type="text" formControlName="cardNumber" (input)="onCardNumberInput($event)" maxlength="19"
-        inputmode="numeric"
-        class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
-        placeholder="4517 6000 0000 0000" />
+      <app-mp-secure-field [mp]="mp" type="cardNumber" placeholder="4517 6000 0000 0000" />
     </div>
 
-    <div class="grid grid-cols-3 gap-2">
-      <div class="col-span-2">
+    <div class="grid grid-cols-2 gap-2">
+      <div>
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Vencimiento</label>
-        <input type="text" formControlName="cardExpiration" (input)="onCardExpirationInput($event)" maxlength="5"
-          placeholder="MM/AA" inputmode="numeric"
-          class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all" />
+        <app-mp-secure-field [mp]="mp" type="expirationDate" placeholder="MM/AA" />
       </div>
       <div>
         <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">CVV</label>
-        <input type="password" formControlName="securityCode" (input)="onCvvInput($event)" maxlength="4" placeholder="123"
-          inputmode="numeric"
-          class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all" />
+        <app-mp-secure-field [mp]="mp" type="securityCode" placeholder="123" />
       </div>
     </div>
 

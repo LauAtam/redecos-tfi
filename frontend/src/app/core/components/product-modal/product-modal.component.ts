@@ -17,7 +17,12 @@ import { closeOutline, peopleOutline, helpCircleOutline, removeOutline, addOutli
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Nodo, Producto, BuyGroup, UserCard } from '../../../core/models/auth.models';
-import { environment } from '../../../../environments/environment';
+import {
+  createMercadoPagoInstance,
+  getCardTokenErrorMessage,
+  getMercadoPagoDeviceId,
+} from '../../utils/mercado-pago-sdk.util';
+import { MpSecureFieldComponent } from '../mp-secure-field/mp-secure-field.component';
 import { AddCardFormComponent } from '../add-card-form/add-card-form.component';
 
 @Component({
@@ -36,7 +41,8 @@ import { AddCardFormComponent } from '../add-card-form/add-card-form.component';
     IonContent,
     IonSpinner,
     IonPopover,
-    AddCardFormComponent
+    AddCardFormComponent,
+    MpSecureFieldComponent
   ],
   providers: [CurrencyPipe]
 })
@@ -59,7 +65,7 @@ export class ProductModalComponent implements OnChanges {
   }
 
   buyQuantity = signal<number>(1);
-  cvv = signal<string>('');
+  readonly mp = createMercadoPagoInstance();
   paymentError = '';
   isProcessingPayment = signal<boolean>(false);
 
@@ -90,7 +96,6 @@ export class ProductModalComponent implements OnChanges {
 
   async initializeModal() {
     this.buyQuantity.set(1);
-    this.cvv.set('');
     this.paymentError = '';
 
     // Cargar tarjetas guardadas
@@ -157,11 +162,6 @@ export class ProductModalComponent implements OnChanges {
       return;
     }
 
-    if (this.useSavedCard() && !this.cvv().trim()) {
-      this.paymentError = 'Ingresá el código de seguridad (CVV).';
-      return;
-    }
-
     this.isProcessingPayment.set(true);
     this.paymentError = '';
 
@@ -181,25 +181,26 @@ export class ProductModalComponent implements OnChanges {
           paymentMethodId.startsWith('deb') || paymentMethodId === 'maestro'
             ? 'debit_card'
             : 'credit_card';
-        const cvvVal = this.cvv().trim();
 
-        console.log('Tokenizando tarjeta guardada ID:', savedCard.card_id, 'via REST API');
+        if (!this.mp) {
+          throw new Error(
+            'El SDK de Mercado Pago no está disponible. Volvé a intentar en unos segundos.',
+          );
+        }
 
-        const tokenRequest = await fetch(`https://api.mercadopago.com/v1/card_tokens?public_key=${environment.mercadoPagoPublicKey}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            card_id: savedCard.card_id,
-            security_code: cvvVal,
-          }),
-        });
+        const tokenResponse = await this.mp.fields
+          .createCardToken({ cardId: savedCard.card_id })
+          .catch((err: unknown) => {
+            console.error('Error de MP:', err);
+            throw new Error(
+              getCardTokenErrorMessage(
+                err,
+                'No se pudo validar el código de seguridad con Mercado Pago.',
+              ),
+            );
+          });
 
-        const tokenResponse = await tokenRequest.json();
-
-        if (!tokenRequest.ok || !tokenResponse || !tokenResponse.id) {
-          console.error('Error de MP:', tokenResponse);
+        if (!tokenResponse?.id) {
           throw new Error('No se pudo validar el código de seguridad con Mercado Pago.');
         }
 
@@ -223,6 +224,8 @@ export class ProductModalComponent implements OnChanges {
       paymentMethodId,
       ...(paymentTypeId ? { paymentTypeId } : {}),
       cardholderEmail: this.appFacadeService.currentUserValue?.email || '',
+      savedCardId: this.useSavedCard() ? this.selectedCard()?.id : undefined,
+      deviceId: getMercadoPagoDeviceId(),
     };
 
     const { data, error } = await this.appFacadeService.joinOrCreateBuyGroup(payload);
@@ -237,11 +240,6 @@ export class ProductModalComponent implements OnChanges {
       this.purchaseSuccess.emit();
       this.closeDetailModal();
     }
-  }
-
-  isCvvValid(): boolean {
-    if (!this.useSavedCard()) return true;
-    return /^\d{3,4}$/.test(this.cvv().trim());
   }
 
   formatProductName(name: string | undefined): string {
@@ -271,7 +269,6 @@ export class ProductModalComponent implements OnChanges {
     const matched = this.savedCards().find((c) => c.id === cardId) || null;
     this.selectedCard.set(matched);
     this.useSavedCard.set(matched !== null);
-    this.cvv.set('');
   }
 
   openAddCardModal() {

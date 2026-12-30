@@ -29,9 +29,6 @@ const getMockCard = (overrides: Partial<UserCard> = {}): UserCard => ({
 const fillValidCardForm = (component: AddCardFormComponent, overrides: Record<string, string> = {}) => {
   component.cardForm.setValue({
     cardholderName: 'Ana Gómez',
-    cardNumber: '4517 6000 0000 4242',
-    cardExpiration: '08/35',
-    securityCode: '123',
     docType: 'DNI',
     docNumber: '35123456',
     cardholderEmail: 'ana@redeco.test',
@@ -55,7 +52,10 @@ describe('AddCardFormComponent', () => {
     originalMercadoPago = (window as any).MercadoPago;
     createCardTokenSpy = jasmine.createSpy('createCardToken').and.resolveTo({ id: 'tok-card-1' });
     (window as any).MercadoPago = class MockMercadoPago {
-      createCardToken = createCardTokenSpy;
+      fields = {
+        create: () => ({ on: () => undefined, mount: () => undefined, unmount: () => undefined }),
+        createCardToken: createCardTokenSpy,
+      };
     };
 
     currentUserSubject = new BehaviorSubject<Profile | null>(getMockProfile());
@@ -93,56 +93,24 @@ describe('AddCardFormComponent', () => {
     expect(component.cardholderName).toBe('Titular');
   });
 
-  it('should format card number, expiration, CVV, and document inputs', () => {
-    const cardEvent = { target: { value: '45176000a00004242' } };
-    component.onCardNumberInput(cardEvent);
-    expect(component.cardNumber).toBe('4517 6000 0000 4242');
-
-    const expShortEvent = { target: { value: '08' } };
-    component.onCardExpirationInput(expShortEvent);
-    expect(component.cardExpiration).toBe('08');
-
-    const expFullEvent = { target: { value: '083599' } };
-    component.onCardExpirationInput(expFullEvent);
-    expect(component.cardExpiration).toBe('08/35');
-
-    const cvvEvent = { target: { value: '12ab3' } };
-    component.onCvvInput(cvvEvent);
-    expect(component.cardForm.get('securityCode')?.value).toBe('123');
-
-    const docEvent = { target: { value: '35.123.456' } };
-    component.onDocNumberInput(docEvent);
+  it('should keep only digits in the document input', () => {
+    component.onDocNumberInput({ target: { value: '35.123.456' } });
     expect(component.cardForm.get('docNumber')?.value).toBe('35123456');
   });
 
-  it('should reject missing or invalid card form values before tokenizing', async () => {
-    component.cardForm.patchValue({ cardNumber: '' });
+  it('should never hold card data in the application form', () => {
+    expect(Object.keys(component.cardForm.controls)).toEqual([
+      'cardholderName',
+      'docType',
+      'docNumber',
+      'cardholderEmail',
+    ]);
+  });
+
+  it('should reject missing or invalid values before tokenizing', async () => {
+    fillValidCardForm(component, { docNumber: '' });
     await component.saveNewCard();
     expect(component.saveCardError).toBe('Todos los campos son obligatorios.');
-
-    fillValidCardForm(component, { cardNumber: '1234' });
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe('El número de tarjeta debe tener 15 o 16 dígitos.');
-
-    fillValidCardForm(component, { cardExpiration: '8/35' });
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe(
-      'La fecha de vencimiento debe estar en formato MM/AA (ej: 08/30).',
-    );
-
-    fillValidCardForm(component, { cardExpiration: '13/35' });
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe('El mes de vencimiento debe estar entre 01 y 12.');
-
-    fillValidCardForm(component, { cardExpiration: '01/20' });
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe('La tarjeta ingresada está vencida.');
-
-    fillValidCardForm(component, { securityCode: '12' });
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe(
-      'El código de seguridad (CVV) debe tener 3 o 4 dígitos.',
-    );
 
     fillValidCardForm(component, { docNumber: '1234' });
     await component.saveNewCard();
@@ -153,31 +121,40 @@ describe('AddCardFormComponent', () => {
     expect(createCardTokenSpy).not.toHaveBeenCalled();
   });
 
-  it('should handle missing SDK, SDK constructor error, and token generation failure', async () => {
+  it('should tell the user which secure field the SDK rejected', async () => {
     spyOn(console, 'error');
-    (component as any).mpInstance = undefined;
-    (window as any).MercadoPago = undefined;
+    fillValidCardForm(component);
+
+    for (const [field, message] of [
+      ['cardNumber', 'Revisá el número de tarjeta.'],
+      ['expirationMonth', 'Revisá la fecha de vencimiento (MM/AA).'],
+      ['securityCode', 'Revisá el código de seguridad (CVV).'],
+    ]) {
+      createCardTokenSpy.and.rejectWith([{ field, message: 'invalid' }]);
+      await component.saveNewCard();
+      expect(component.saveCardError).toBe(message);
+      expect(component.isSavingCard()).toBeFalse();
+    }
+    expect(appFacadeSpy.addSavedCard).not.toHaveBeenCalled();
+  });
+
+  it('should show an error when the SDK is missing or tokenization fails', async () => {
+    spyOn(console, 'error');
+    const message = 'No se pudo registrar la tarjeta. Verificá los datos ingresados.';
 
     fillValidCardForm(component);
+    createCardTokenSpy.and.resolveTo({});
     await component.saveNewCard();
-    expect(component.isSavingCard()).toBeFalse();
-    expect(toastSpy.showError).toHaveBeenCalled();
+    expect(component.saveCardError).toBe(message);
 
-    (window as any).MercadoPago = class FailingMercadoPago {
-      constructor() {
-        throw new Error('SDK init failed');
-      }
-    };
-    expect(component.getMercadoPagoInstance()).toBeUndefined();
-    expect(console.error).toHaveBeenCalled();
-
-    (window as any).MercadoPago = class NullTokenMercadoPago {
-      createCardToken = jasmine.createSpy('createCardToken').and.resolveTo({});
-    };
-    await component.saveNewCard();
-    expect(component.saveCardError).toBe(
-      'No se pudo registrar la tarjeta. Verificá los datos ingresados.',
-    );
+    (window as any).MercadoPago = undefined;
+    const withoutSdk = TestBed.createComponent(AddCardFormComponent);
+    withoutSdk.detectChanges();
+    fillValidCardForm(withoutSdk.componentInstance);
+    await withoutSdk.componentInstance.saveNewCard();
+    expect(withoutSdk.componentInstance.saveCardError).toBe(message);
+    expect(withoutSdk.componentInstance.isSavingCard()).toBeFalse();
+    expect(appFacadeSpy.addSavedCard).not.toHaveBeenCalled();
   });
 
   it('should save card token and emit cardSaved on success, or show error on backend failure', async () => {
@@ -187,14 +164,11 @@ describe('AddCardFormComponent', () => {
 
     await component.saveNewCard();
     expect(createCardTokenSpy).toHaveBeenCalledWith(
-      jasmine.objectContaining({
-        cardNumber: '4517600000004242',
-        cardExpirationMonth: '08',
-        cardExpirationYear: '2035',
-        securityCode: '123',
+      {
+        cardholderName: 'Ana Gómez',
         identificationType: 'DNI',
         identificationNumber: '35123456',
-      }),
+      },
     );
     expect(appFacadeSpy.addSavedCard).toHaveBeenCalledWith('tok-card-1');
     expect(toastSpy.showSuccess).toHaveBeenCalledWith('Tarjeta guardada exitosamente.');

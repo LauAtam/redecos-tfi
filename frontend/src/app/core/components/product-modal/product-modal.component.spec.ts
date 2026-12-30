@@ -58,7 +58,8 @@ describe('ProductModalComponent', () => {
     joinOrCreateBuyGroup: jasmine.Spy;
   };
   let toastSpy: jasmine.SpyObj<ToastService>;
-  let fetchSpy: jasmine.Spy;
+  let createCardTokenSpy: jasmine.Spy;
+  let originalMercadoPago: unknown;
 
   beforeEach(async () => {
     appFacadeSpy = {
@@ -74,12 +75,14 @@ describe('ProductModalComponent', () => {
       }),
     };
     toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['showError', 'showSuccess']);
-    fetchSpy = spyOn(window, 'fetch').and.callFake(async () =>
-      new Response(JSON.stringify({ id: 'tok-mp-1' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    originalMercadoPago = (window as any).MercadoPago;
+    createCardTokenSpy = jasmine.createSpy('createCardToken').and.resolveTo({ id: 'tok-mp-1' });
+    (window as any).MercadoPago = class {
+      fields = {
+        create: () => ({ on: () => undefined, mount: () => undefined, unmount: () => undefined }),
+        createCardToken: createCardTokenSpy,
+      };
+    };
 
     await TestBed.configureTestingModule({
       imports: [ProductModalComponent],
@@ -94,6 +97,11 @@ describe('ProductModalComponent', () => {
     component.product = getMockProducto();
     component.nodeId = 'node-1';
     fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    delete (window as any).MP_DEVICE_SESSION_ID;
+    (window as any).MercadoPago = originalMercadoPago;
   });
 
   it('should initialize modal and load saved cards on input change, including empty and error paths', async () => {
@@ -159,9 +167,11 @@ describe('ProductModalComponent', () => {
     expect(component.paymentError).toBe('Seleccioná una tarjeta guardada para continuar.');
 
     component.selectedCard.set(getMockUserCard());
-    component.cvv.set('');
+    createCardTokenSpy.and.rejectWith([{ field: 'securityCode', message: 'required' }]);
+    spyOn(console, 'error');
     await component.confirmAndPay();
-    expect(component.paymentError).toBe('Ingresá el código de seguridad (CVV).');
+    expect(component.paymentError).toBe('Revisá el código de seguridad (CVV).');
+    expect(appFacadeSpy.joinOrCreateBuyGroup).not.toHaveBeenCalled();
   });
 
   it('should tokenize saved debit and credit cards, handle token failure, and process cash payment', async () => {
@@ -170,29 +180,26 @@ describe('ProductModalComponent', () => {
     spyOn(console, 'log');
     spyOn(console, 'error');
 
+    (window as any).MP_DEVICE_SESSION_ID = 'device-session-123';
     component.useSavedCard.set(true);
     component.selectedCard.set(getMockUserCard({ brand: 'maestro' }));
-    component.cvv.set('123');
     await component.confirmAndPay();
 
-    expect(fetchSpy).toHaveBeenCalled();
+    expect(createCardTokenSpy).toHaveBeenCalledOnceWith({ cardId: 'mp-card-1' });
     expect(appFacadeSpy.joinOrCreateBuyGroup).toHaveBeenCalledWith(
       jasmine.objectContaining({
         paymentToken: 'tok-mp-1',
         paymentMethodId: 'maestro',
         paymentTypeId: 'debit_card',
+        savedCardId: 'card-1',
+        deviceId: 'device-session-123',
       }),
     );
     expect(toastSpy.showSuccess).toHaveBeenCalledWith('¡Reserva confirmada exitosamente!');
     expect(purchaseSpy).toHaveBeenCalledTimes(1);
     expect(closedSpy).toHaveBeenCalledTimes(1);
 
-    fetchSpy.and.resolveTo(
-      new Response(JSON.stringify({ message: 'bad cvv' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+    createCardTokenSpy.and.rejectWith({ message: 'network error' });
     await component.confirmAndPay();
     expect(component.paymentError).toBe(
       'No se pudo validar el código de seguridad con Mercado Pago.',
@@ -209,12 +216,7 @@ describe('ProductModalComponent', () => {
   });
 
   it('should cover formatting helpers, card selection, and add-card modal lifecycle', async () => {
-    expect(component.isCvvValid()).toBeTrue();
     component.useSavedCard.set(true);
-    component.cvv.set('12');
-    expect(component.isCvvValid()).toBeFalse();
-    component.cvv.set('1234');
-    expect(component.isCvvValid()).toBeTrue();
 
     expect(component.formatProductName(undefined)).toBe('');
     expect(component.formatProductName('  YERBA MATE  ')).toBe('Yerba mate');
