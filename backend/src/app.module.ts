@@ -13,6 +13,7 @@ import { BuyGroupsModule } from './buy-groups/buy-groups.module';
 import { NodesModule } from './nodes/nodes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MercadoPagoWebhooksModule } from './mercadopago-webhooks/mercadopago-webhooks.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     BuyGroupsModule,
     EventEmitterModule.forRoot(),
     NotificationsModule,
+    MercadoPagoWebhooksModule,
   ],
   controllers: [AppController],
   providers: [

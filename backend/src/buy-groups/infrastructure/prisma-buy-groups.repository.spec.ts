@@ -18,6 +18,7 @@ describe('PrismaBuyGroupsRepository', () => {
       productos: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
       nodos: { findUnique: jest.fn() },
       profiles: { findUnique: jest.fn() },
+      user_cards: { findFirst: jest.fn() },
       buy_groups: {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
@@ -46,6 +47,7 @@ describe('PrismaBuyGroupsRepository', () => {
       cancelPayment: jest.fn(),
       refundPayment: jest.fn(),
       getPaymentStatus: jest.fn(),
+      getSavedCardIdentification: jest.fn(),
     };
 
     mockEvents = { emit: jest.fn() };
@@ -736,7 +738,13 @@ describe('PrismaBuyGroupsRepository', () => {
       .mockResolvedValueOnce({ price: 100, bulk_size: 1, stock: 3 })
       .mockResolvedValueOnce({ stock: 3 });
     mockPrisma.nodos.findUnique.mockResolvedValueOnce({ id: 'node-1' });
-    mockPrisma.profiles.findUnique.mockResolvedValueOnce({ email: 'u@test.com', customer_id: 'c1' });
+    mockPrisma.profiles.findUnique.mockResolvedValueOnce({
+      email: 'u@test.com',
+      customer_id: 'c1',
+      first_name: 'Ana',
+      last_name: 'Vecina',
+      created_at: '2026-01-02T03:04:05.000Z',
+    });
     mockPrisma.$transaction
       .mockImplementationOnce(async (cb: any) =>
         cb({
@@ -772,8 +780,39 @@ describe('PrismaBuyGroupsRepository', () => {
     ]);
     mockMp.capturePayment.mockResolvedValueOnce(true);
 
-    const joined = await repo.joinOrCreateGroup('u1', baseDto);
+    const qualityDto = {
+      ...baseDto,
+      savedCardId: 'user-card-1',
+      deviceId: 'device-session-123',
+    };
+    mockPrisma.user_cards.findFirst.mockResolvedValueOnce({ card_id: 'mp-card-1' });
+    mockMp.getSavedCardIdentification.mockResolvedValueOnce({ type: 'DNI', number: '12345678' });
+    const joined = await repo.joinOrCreateGroup('u1', qualityDto);
     expect(joined.status).toBe('CONFIRMED');
+    expect(mockPrisma.user_cards.findFirst).toHaveBeenCalledWith({
+      where: { id: 'user-card-1', profile_id: 'u1' },
+      select: { card_id: true },
+    });
+    expect(mockMp.getSavedCardIdentification).toHaveBeenCalledWith('c1', 'mp-card-1');
+    expect(mockMp.createPreauthorizedPayment).toHaveBeenCalledWith(
+      100,
+      'tok',
+      'u@test.com',
+      'visa',
+      'c1',
+      'preauth-ord-ok',
+      undefined,
+      'redeco-order-ord-ok',
+      expect.objectContaining({
+        payerFirstName: 'Ana',
+        payerLastName: 'Vecina',
+        payerIdentificationType: 'DNI',
+        payerIdentificationNumber: '12345678',
+        payerRegistrationDate: '2026-01-02T03:04:05.000Z',
+        statementDescriptor: 'REDECO',
+        deviceId: 'device-session-123',
+      }),
+    );
   });
 
   it('covers updateStatus NODO checks, SHIPPED/READY/FINALIZED events, stranded CANCELLED, and consolidateGroups edge cases', async () => {

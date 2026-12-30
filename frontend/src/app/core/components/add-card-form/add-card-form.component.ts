@@ -190,7 +190,7 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
         cardNumber: rawCardNumber,
         cardholderName,
         cardExpirationMonth: expParts[0],
-        cardExpirationYear: expParts[1],
+        cardExpirationYear: String(expYear),
         securityCode,
         identificationType: docType,
         identificationNumber: docNumber,
@@ -201,7 +201,8 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
       }
 
       cardToken = tokenResponse.id;
-    } catch {
+    } catch (err) {
+      console.error('Error al tokenizar tarjeta en Mercado Pago:', err);
       this.isSavingCard.set(false);
       this.saveCardError = 'No se pudo registrar la tarjeta. Verificá los datos ingresados.';
       this.toastService.showError(this.saveCardError);

@@ -7,7 +7,8 @@ services:
     # usar plan Starter en producción o el workflow externo .github/workflows/expire-buy-groups-cron.yml.
     plan: free
     region: ohio
-    autoDeploy: true
+    # Solo desplegar cuando CI termine verde, no con cada commit.
+    autoDeployTrigger: checksPass
     buildCommand: npm ci --include=dev && npx prisma generate && npm run build
     startCommand: npm run start:prod
     healthCheckPath: /health
@@ -37,6 +38,9 @@ services:
       - key: SUPABASE_JWT_SECRET
         sync: false
       - key: MERCADO_PAGO_ACCESS_TOKEN
+        sync: false
+      # Secret exclusivo del webhook; configurarlo manualmente en el dashboard de Render.
+      - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false
       - key: CRON_SECRET
         sync: false

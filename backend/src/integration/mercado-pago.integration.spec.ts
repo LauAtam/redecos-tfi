@@ -191,6 +191,40 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     expect(recorded[1].body.payer).toEqual({ email: 'debit@redeco.test' });
   });
 
+  it('sends the device session header and quality fields in their documented order locations over real TCP', async () => {
+    const service = buildTestService();
+
+    await service.createPreauthorizedPayment(
+      1500.5,
+      'tok-quality',
+      'buyer@redeco.test',
+      'visa',
+      undefined,
+      'idem-quality-1',
+      'credit_card',
+      'ext-quality-1',
+      {
+        statementDescriptor: 'REDECO',
+        deviceId: 'device-session-123',
+        payerIdentificationType: 'DNI',
+        payerIdentificationNumber: '12345678',
+        payerRegistrationDate: '2026-01-02T03:04:05.000Z',
+      },
+    );
+
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0].headers['x-meli-session-id']).toBe('device-session-123');
+    expect(recorded[0].body.transactions.payments[0].payment_method.statement_descriptor).toBe(
+      'REDECO',
+    );
+    expect(recorded[0].body.payer.identification).toEqual({ type: 'DNI', number: '12345678' });
+    expect(recorded[0].body.additional_info['payer.registration_date']).toBe(
+      '2026-01-02T03:04:05.000Z',
+    );
+    expect(recorded[0].body.statement_descriptor).toBeUndefined();
+    expect(recorded[0].body.device_id).toBeUndefined();
+  });
+
   it('performs capture, cancel, refund, customer lookup/create, and card save/delete over real TCP', async () => {
     const service = buildTestService();
 

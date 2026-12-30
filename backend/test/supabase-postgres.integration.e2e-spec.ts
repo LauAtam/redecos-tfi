@@ -20,6 +20,7 @@ const MIGRATION_ORDER = [
   'add_saved_cards.sql',
   'add_stock_to_productos.sql',
   '20260621120000_remove_fk_add_triggers.sql',
+  '20260701000000_reconcile_schema_for_local_cli.sql',
   '20261218000000_security_rls_indexes_hardening.sql',
   '20261219000000_rls_advisor_cleanup.sql',
 ] as const;

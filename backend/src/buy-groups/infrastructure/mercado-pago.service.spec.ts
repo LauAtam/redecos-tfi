@@ -43,7 +43,7 @@ describe('MercadoPagoService (Orders API)', () => {
     );
   });
 
-  it('should create a credit card order on POST /v1/orders with capture_mode manual, customer_id, external_reference, and normalize waiting_capture to authorized', async () => {
+  it('should create a credit card order on POST /v1/orders with capture_mode manual, payer customer_id, external_reference, and normalize waiting_capture to authorized', async () => {
     const service = new MercadoPagoService(prodConfig());
 
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
@@ -99,6 +99,178 @@ describe('MercadoPagoService (Orders API)', () => {
         ],
       },
     });
+  });
+
+  it('should send order items with external_code, title and string unit_price', async () => {
+    const service = new MercadoPagoService(prodConfig());
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 'ORD_ITEM',
+        status: 'processed',
+        status_detail: 'accredited',
+      }),
+    } as Response);
+
+    await service.createPreauthorizedPayment(
+      3200,
+      'tok-item',
+      'ana@example.com',
+      'master',
+      'cust-999',
+      'idem-item',
+      'credit_card',
+      'redeco-order-item',
+      {
+        payerFirstName: 'Ana',
+        payerLastName: 'Vecina',
+        itemId: '33333333-3333-4333-8333-333333333301',
+        itemDescription: 'Yerba mate',
+        itemCategoryId: 'cat-1',
+        itemQuantity: 1,
+        itemUnitPrice: 3200,
+      },
+    );
+
+    const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(body.payer).toEqual({
+      customer_id: 'cust-999',
+      first_name: 'Ana',
+      last_name: 'Vecina',
+    });
+    expect(body.items).toEqual([
+      {
+        external_code: '333333333333433383333333333333',
+        title: 'Yerba mate',
+        description: 'Yerba mate',
+        category_id: 'cat-1',
+        quantity: 1,
+        unit_price: '3200.00',
+      },
+    ]);
+    expect(body.items[0].external_code).toHaveLength(30);
+  });
+
+  it('should send quality fields in their documented Orders API locations', async () => {
+    const service = new MercadoPagoService(prodConfig());
+
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 'ORD_QUALITY',
+        status: 'processed',
+        status_detail: 'accredited',
+      }),
+    } as Response);
+
+    await service.createPreauthorizedPayment(
+      3200,
+      'tok-quality',
+      'ana@example.com',
+      'master',
+      'cust-999',
+      'idem-quality',
+      'credit_card',
+      'redeco-order-quality',
+      {
+        statementDescriptor: 'REDECO',
+        deviceId: 'device-session-123',
+        payerIdentificationType: 'DNI',
+        payerIdentificationNumber: '12345678',
+        payerRegistrationDate: '2026-01-02T03:04:05Z',
+      },
+    );
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe('https://api.mercadopago.com/v1/orders');
+    expect(init?.headers).toEqual(
+      expect.objectContaining({ 'X-Meli-Session-Id': 'device-session-123' }),
+    );
+
+    const body = JSON.parse(String(init?.body));
+    expect(body.statement_descriptor).toBeUndefined();
+    expect(body.device_id).toBeUndefined();
+    expect(body.notification_url).toBeUndefined();
+    expect(body.issuer_id).toBeUndefined();
+    expect(body.payer.identification).toEqual({
+      type: 'DNI',
+      number: '12345678',
+    });
+    expect(body.additional_info).toEqual({
+      'payer.registration_date': '2026-01-02T03:04:05.000Z',
+    });
+    expect(body.transactions.payments[0].payment_method).toEqual(
+      {
+        id: 'master',
+        type: 'credit_card',
+        token: 'tok-quality',
+        installments: 1,
+        statement_descriptor: 'REDECO',
+      },
+    );
+  });
+
+  it.each([
+    ['every payment was released', [{ status: 'cancelled' }], true],
+    ['a payment still holds funds', [{ status: 'cancelled' }, { status: 'authorized' }], false],
+    ['no payment is found', [], false],
+  ])('should resolve a refused cancellation by the payment state when %s', async (_, results, expected) => {
+    const service = new MercadoPagoService(prodConfig());
+    const reply = (status: number, body: unknown) =>
+      ({ ok: status < 400, status, json: async () => body }) as Response;
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(reply(422, { errors: [{ code: 'operation_not_available' }] }))
+      .mockResolvedValueOnce(
+        reply(200, {
+          id: 'ORD_EXPIRED',
+          status: 'action_required',
+          status_detail: 'waiting_capture',
+          external_reference: 'redeco-order-1',
+        }),
+      )
+      .mockResolvedValueOnce(reply(200, { results }));
+
+    await expect(service.cancelPayment('ORD_EXPIRED', 'idem-1')).resolves.toBe(expected);
+    expect(fetchSpy.mock.calls[2][0]).toBe(
+      'https://api.mercadopago.com/v1/payments/search?external_reference=redeco-order-1',
+    );
+  });
+
+  it('should read the payer identification from the saved card and never throw when it is unavailable', async () => {
+    const service = new MercadoPagoService(prodConfig());
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: 'card-1',
+        cardholder: { name: 'APRO', identification: { type: 'DNI', number: 12345678 } },
+      }),
+    } as Response);
+
+    await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toEqual({
+      type: 'DNI',
+      number: '12345678',
+    });
+    expect(fetchSpy.mock.calls[0][0]).toBe(
+      'https://api.mercadopago.com/v1/customers/cust-1/cards/card-1',
+    );
+
+    fetchSpy.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) } as Response);
+    await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toBeNull();
+
+    fetchSpy.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ cardholder: { identification: { type: null, number: null } } }),
+    } as Response);
+    await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toBeNull();
+
+    fetchSpy.mockRejectedValueOnce(new Error('timeout'));
+    await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toBeNull();
   });
 
   it('should omit capture_mode manual for debit cards, send payer email when no customerId, and normalize processed to approved', async () => {

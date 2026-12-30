@@ -186,7 +186,16 @@ describe('AddCardFormComponent', () => {
     fillValidCardForm(component);
 
     await component.saveNewCard();
-    expect(createCardTokenSpy).toHaveBeenCalled();
+    expect(createCardTokenSpy).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        cardNumber: '4517600000004242',
+        cardExpirationMonth: '08',
+        cardExpirationYear: '2035',
+        securityCode: '123',
+        identificationType: 'DNI',
+        identificationNumber: '35123456',
+      }),
+    );
     expect(appFacadeSpy.addSavedCard).toHaveBeenCalledWith('tok-card-1');
     expect(toastSpy.showSuccess).toHaveBeenCalledWith('Tarjeta guardada exitosamente.');
     expect(savedEmitSpy).toHaveBeenCalledWith(mockCard);
