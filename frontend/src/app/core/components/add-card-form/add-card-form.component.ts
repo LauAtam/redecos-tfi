@@ -5,14 +5,15 @@ import { addIcons } from 'ionicons';
 import { cardOutline, closeOutline } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { environment } from '../../../../environments/environment';
+import { createMercadoPagoInstance, getCardTokenErrorMessage } from '../../utils/mercado-pago-sdk.util';
+import { MpSecureFieldComponent } from '../mp-secure-field/mp-secure-field.component';
 import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-add-card-form',
   templateUrl: './add-card-form.component.html',
   standalone: true,
-  imports: [ReactiveFormsModule, IonButton, IonIcon, IonSpinner],
+  imports: [ReactiveFormsModule, IonButton, IonIcon, IonSpinner, MpSecureFieldComponent],
 })
 export class AddCardFormComponent implements OnInit, OnDestroy {
   private fb = inject(FormBuilder);
@@ -26,36 +27,23 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
 
   cardForm: FormGroup = this.fb.nonNullable.group({
     cardholderName: ['', [Validators.required]],
-    cardNumber: ['', [Validators.required]],
-    cardExpiration: ['', [Validators.required]],
-    securityCode: ['', [Validators.required]],
     docType: ['DNI', [Validators.required]],
     docNumber: ['', [Validators.required]],
     cardholderEmail: ['', [Validators.required, Validators.email]],
   });
 
-  private mpInstance: any;
+  readonly mp = createMercadoPagoInstance();
   private userSub?: Subscription;
 
   constructor() {
     addIcons({ cardOutline, closeOutline });
   }
 
-  get cardNumber(): string {
-    return this.cardForm.get('cardNumber')?.value || '';
-  }
-
   get cardholderName(): string {
     return this.cardForm.get('cardholderName')?.value || '';
   }
 
-  get cardExpiration(): string {
-    return this.cardForm.get('cardExpiration')?.value || '';
-  }
-
   ngOnInit() {
-    this.getMercadoPagoInstance();
-
     this.userSub = this.appFacadeService.currentUser$.subscribe((profile) => {
       if (profile) {
         this.cardForm.patchValue({
@@ -71,39 +59,6 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
     this.userSub?.unsubscribe();
   }
 
-  getMercadoPagoInstance() {
-    if (!this.mpInstance && (window as any).MercadoPago) {
-      try {
-        this.mpInstance = new (window as any).MercadoPago(environment.mercadoPagoPublicKey);
-      } catch (err) {
-        console.error('Error al inicializar SDK de Mercado Pago:', err);
-      }
-    }
-    return this.mpInstance;
-  }
-
-  onCardNumberInput(event: any) {
-    const input = String(event.target.value || '').replace(/\D/g, '');
-    const formatted = input.match(/.{1,4}/g)?.join(' ') || '';
-    event.target.value = formatted;
-    this.cardForm.get('cardNumber')?.setValue(formatted, { emitEvent: false });
-  }
-
-  onCardExpirationInput(event: any) {
-    let input = String(event.target.value || '').replace(/\D/g, '');
-    if (input.length > 2) {
-      input = input.substring(0, 2) + '/' + input.substring(2, 4);
-    }
-    event.target.value = input;
-    this.cardForm.get('cardExpiration')?.setValue(input, { emitEvent: false });
-  }
-
-  onCvvInput(event: any) {
-    const val = String(event.target.value || '').replace(/\D/g, '');
-    event.target.value = val;
-    this.cardForm.get('securityCode')?.setValue(val, { emitEvent: false });
-  }
-
   onDocNumberInput(event: any) {
     const val = String(event.target.value || '').replace(/\D/g, '');
     event.target.value = val;
@@ -111,60 +66,14 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
   }
 
   async saveNewCard() {
-    const {
-      cardholderName,
-      cardNumber,
-      cardExpiration,
-      securityCode,
-      docType,
-      docNumber,
-      cardholderEmail,
-    } = this.cardForm.getRawValue();
+    const { cardholderName, docType, docNumber, cardholderEmail } = this.cardForm.getRawValue();
 
     if (
       !String(cardholderName).trim() ||
-      !String(cardNumber).replace(/\s/g, '').trim() ||
-      !String(cardExpiration).trim() ||
-      !String(securityCode).trim() ||
       !String(docNumber).trim() ||
       !String(cardholderEmail).trim()
     ) {
       this.saveCardError = 'Todos los campos son obligatorios.';
-      return;
-    }
-
-    const rawCardNumber = String(cardNumber).replace(/\s/g, '');
-    const expParts = String(cardExpiration).split('/');
-
-    if (!/^\d{15,16}$/.test(rawCardNumber)) {
-      this.saveCardError = 'El número de tarjeta debe tener 15 o 16 dígitos.';
-      return;
-    }
-
-    if (expParts.length !== 2 || !/^\d{2}$/.test(expParts[0]) || !/^\d{2}$/.test(expParts[1])) {
-      this.saveCardError = 'La fecha de vencimiento debe estar en formato MM/AA (ej: 08/30).';
-      return;
-    }
-
-    const expMonth = parseInt(expParts[0], 10);
-    const expYear = parseInt('20' + expParts[1], 10);
-
-    if (expMonth < 1 || expMonth > 12) {
-      this.saveCardError = 'El mes de vencimiento debe estar entre 01 y 12.';
-      return;
-    }
-
-    const now = new Date();
-    const currentMonth = now.getMonth() + 1;
-    const currentYear = now.getFullYear();
-
-    if (expYear < currentYear || (expYear === currentYear && expMonth < currentMonth)) {
-      this.saveCardError = 'La tarjeta ingresada está vencida.';
-      return;
-    }
-
-    if (!/^\d{3,4}$/.test(String(securityCode).trim())) {
-      this.saveCardError = 'El código de seguridad (CVV) debe tener 3 o 4 dígitos.';
       return;
     }
 
@@ -179,19 +88,12 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
     let cardToken = '';
 
     try {
-      const mpInstance = this.getMercadoPagoInstance();
-      if (!mpInstance) {
-        throw new Error(
-          'El SDK de Mercado Pago no está disponible. Volvé a intentar en unos segundos.',
-        );
+      if (!this.mp) {
+        throw new Error('El SDK de Mercado Pago no está disponible.');
       }
 
-      const tokenResponse = await mpInstance.createCardToken({
-        cardNumber: rawCardNumber,
-        cardholderName,
-        cardExpirationMonth: expParts[0],
-        cardExpirationYear: String(expYear),
-        securityCode,
+      const tokenResponse = await this.mp.fields.createCardToken({
+        cardholderName: String(cardholderName).trim(),
         identificationType: docType,
         identificationNumber: docNumber,
       });
@@ -204,7 +106,10 @@ export class AddCardFormComponent implements OnInit, OnDestroy {
     } catch (err) {
       console.error('Error al tokenizar tarjeta en Mercado Pago:', err);
       this.isSavingCard.set(false);
-      this.saveCardError = 'No se pudo registrar la tarjeta. Verificá los datos ingresados.';
+      this.saveCardError = getCardTokenErrorMessage(
+        err,
+        'No se pudo registrar la tarjeta. Verificá los datos ingresados.',
+      );
       this.toastService.showError(this.saveCardError);
       return;
     }
