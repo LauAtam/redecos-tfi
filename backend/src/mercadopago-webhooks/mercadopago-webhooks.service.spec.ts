@@ -77,6 +77,79 @@ describe('MercadoPagoWebhooksService', () => {
     expect(service.verifySignature('12345', 'req-1', signature)).toBe(false);
   });
 
+  it('accepts valid signatures from either primary or secondary secret and rejects forged ones', () => {
+    const secondarySecret = 'mirror-app-webhook-secret';
+    config.get.mockImplementation((key: string) => {
+      if (key === 'MERCADO_PAGO_WEBHOOK_SECRET') return SECRET;
+      if (key === 'MERCADO_PAGO_WEBHOOK_SECRET_SECONDARY') {
+        return secondarySecret;
+      }
+      return undefined;
+    });
+
+    const primarySig = buildSignature('ORDTST01ABC', 'req-p', '1700000000', SECRET);
+    const secondarySig = buildSignature(
+      'ordtst01abc',
+      'req-s',
+      '1700000000',
+      secondarySecret,
+    );
+    const forgedSig = buildSignature(
+      'ORDTST01ABC',
+      'req-f',
+      '1700000000',
+      'wrong-secret',
+    );
+
+    expect(service.verifySignature('ORDTST01ABC', 'req-p', primarySig)).toBe(true);
+    expect(service.verifySignature('ORDTST01ABC', 'req-s', secondarySig)).toBe(
+      true,
+    );
+    expect(service.verifySignature('ORDTST01ABC', 'req-f', forgedSig)).toBe(false);
+  });
+
+  it('accepts valid signatures when x-signature has spaces around commas', () => {
+    const raw = buildSignature('12345', 'req-1', '1700000000');
+    const spaced = raw.replace(',', ', ');
+
+    expect(service.verifySignature('12345', 'req-1', spaced)).toBe(true);
+  });
+
+  it('logs a sanitized rejection reason without leaking secrets or signature hashes', () => {
+    const warnSpy = jest
+      .spyOn((service as unknown as { logger: { warn: jest.Mock } }).logger, 'warn')
+      .mockImplementation(() => undefined);
+
+    const forgedSig = buildSignature('ORDTST01XYZ', 'req-401', '1700000000', 'forged');
+    expect(service.verifySignature('ORDTST01XYZ', 'req-401', forgedSig)).toBe(
+      false,
+    );
+
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    const logged = String(warnSpy.mock.calls[0][0]);
+    const parsed = JSON.parse(logged);
+    expect(parsed).toEqual({
+      event: 'mercadopago.webhook.rejected',
+      reason: 'signature_mismatch',
+      dataId: 'ORDTST01XYZ',
+      requestId: 'req-401',
+    });
+    expect(logged).not.toContain(SECRET);
+    expect(logged).not.toContain(forgedSig);
+
+    warnSpy.mockClear();
+    config.get.mockReturnValue('   ');
+    expect(service.verifySignature('ORDTST01XYZ', 'req-402', forgedSig)).toBe(
+      false,
+    );
+    expect(JSON.parse(String(warnSpy.mock.calls[0][0]))).toEqual({
+      event: 'mercadopago.webhook.rejected',
+      reason: 'missing_secret',
+      dataId: 'ORDTST01XYZ',
+      requestId: 'req-402',
+    });
+  });
+
   it('treats a repeated x-request-id as a duplicate and keeps distinct requests', () => {
     const body = {
       type: 'order',

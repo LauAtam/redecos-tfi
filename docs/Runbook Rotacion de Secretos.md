@@ -125,6 +125,8 @@ SUPABASE_URL=https://tddzhhtzveqbatmqtjon.supabase.co
 SUPABASE_JWT_SECRET=<jwt-secret-rotado-de-supabase>
 MERCADO_PAGO_ACCESS_TOKEN=<nuevo-access-token-de-produccion-mp>
 MERCADO_PAGO_WEBHOOK_SECRET=<secret-completo-del-webhook-de-mercado-pago>
+# Opcional: mantener un segundo secret durante rotación sin downtime o pruebas con app espejo (borrar al salir a prod)
+MERCADO_PAGO_WEBHOOK_SECRET_SECONDARY=<opcional-secret-secundario-webhook-mp>
 OTP_HASH_SECRET=<hex-64-chars-generado-con-node>
 CRON_SECRET=<hex-64-chars-generado-con-node>
 # Render Free bloquea puertos SMTP salientes (25/465/587); usar Brevo HTTP API (puerto 443)

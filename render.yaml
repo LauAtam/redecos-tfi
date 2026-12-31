@@ -42,6 +42,9 @@ services:
       # Secret exclusivo del webhook; configurarlo manualmente en el dashboard de Render.
       - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false
+      # Secret secundario opcional (rotación sin downtime o app espejo de pruebas).
+      - key: MERCADO_PAGO_WEBHOOK_SECRET_SECONDARY
+        sync: false
       - key: CRON_SECRET
         sync: false
       - key: OTP_HASH_SECRET

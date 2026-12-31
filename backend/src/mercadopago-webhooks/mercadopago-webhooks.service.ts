@@ -5,9 +5,18 @@ import { MercadoPagoService } from '../buy-groups/infrastructure/mercado-pago.se
 import { PrismaService } from '../prisma/prisma.service';
 
 const WEBHOOK_SECRET_KEY = 'MERCADO_PAGO_WEBHOOK_SECRET';
+const WEBHOOK_SECRET_SECONDARY_KEY = 'MERCADO_PAGO_WEBHOOK_SECRET_SECONDARY';
 const MAX_REMEMBERED_REQUESTS = 10000;
 const ORDER_ID_PATTERN = /^ORD[A-Z0-9]+$/i;
 const RELEASED_STATUSES = ['cancelled', 'refunded', 'rejected'];
+const TIMESTAMP_PATTERN = /^\d+$/;
+const HEX_SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+
+type RejectionReason =
+  | 'missing_secret'
+  | 'missing_headers'
+  | 'invalid_signature_format'
+  | 'signature_mismatch';
 
 type WebhookNotification = {
   type?: unknown;
@@ -31,30 +40,40 @@ export class MercadoPagoWebhooksService {
     requestId: string | undefined,
     signatureHeader: string | undefined,
   ): boolean {
-    const secret = this.readSecret();
-    if (!secret || !dataId || !requestId || !signatureHeader) {
+    const secrets = this.readSecrets();
+    if (secrets.length === 0) {
+      this.logRejection('missing_secret', dataId, requestId);
       return false;
     }
 
-    const parsed = /^ts=(\d+),v1=([a-f0-9]{64})$/i.exec(signatureHeader.trim());
+    if (!dataId || !requestId || !signatureHeader) {
+      this.logRejection('missing_headers', dataId, requestId);
+      return false;
+    }
+
+    const parsed = this.parseSignatureHeader(signatureHeader);
     if (!parsed) {
+      this.logRejection('invalid_signature_format', dataId, requestId);
       return false;
     }
 
-    const [, ts, v1] = parsed;
+    const { ts, v1 } = parsed;
     const candidates = new Set<string>([dataId, dataId.toLowerCase()]);
 
-    for (const candidate of candidates) {
-      const manifest = `id:${candidate};request-id:${requestId};ts:${ts};`;
-      const expected = createHmac('sha256', secret)
-        .update(manifest)
-        .digest('hex');
+    for (const secret of secrets) {
+      for (const candidate of candidates) {
+        const manifest = `id:${candidate};request-id:${requestId};ts:${ts};`;
+        const expected = createHmac('sha256', secret)
+          .update(manifest)
+          .digest('hex');
 
-      if (this.secureEqual(expected, v1)) {
-        return true;
+        if (this.secureEqual(expected, v1)) {
+          return true;
+        }
       }
     }
 
+    this.logRejection('signature_mismatch', dataId, requestId);
     return false;
   }
 
@@ -141,8 +160,61 @@ export class MercadoPagoWebhooksService {
     }
   }
 
-  private readSecret(): string {
-    return (this.config.get<string>(WEBHOOK_SECRET_KEY) || '').trim();
+  private readSecrets(): string[] {
+    const rawValues = [
+      this.config.get<string>(WEBHOOK_SECRET_KEY),
+      this.config.get<string>(WEBHOOK_SECRET_SECONDARY_KEY),
+    ];
+    const unique = new Set<string>();
+    for (const raw of rawValues) {
+      const trimmed = (raw || '').trim();
+      if (trimmed) {
+        unique.add(trimmed);
+      }
+    }
+    return [...unique];
+  }
+
+  private parseSignatureHeader(
+    signatureHeader: string,
+  ): { ts: string; v1: string } | null {
+    let ts: string | undefined;
+    let v1: string | undefined;
+
+    for (const part of signatureHeader.split(',')) {
+      const sepIndex = part.indexOf('=');
+      if (sepIndex === -1) continue;
+      const key = part.slice(0, sepIndex).trim();
+      const value = part.slice(sepIndex + 1).trim();
+      if (key === 'ts') ts = value;
+      if (key === 'v1') v1 = value;
+    }
+
+    if (
+      !ts ||
+      !v1 ||
+      !TIMESTAMP_PATTERN.test(ts) ||
+      !HEX_SHA256_PATTERN.test(v1)
+    ) {
+      return null;
+    }
+
+    return { ts, v1: v1.toLowerCase() };
+  }
+
+  private logRejection(
+    reason: RejectionReason,
+    dataId: string | undefined,
+    requestId: string | undefined,
+  ): void {
+    this.logger.warn(
+      JSON.stringify({
+        event: 'mercadopago.webhook.rejected',
+        reason,
+        dataId,
+        requestId,
+      }),
+    );
   }
 
   private secureEqual(expected: string, received: string): boolean {
