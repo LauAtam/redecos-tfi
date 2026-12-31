@@ -214,6 +214,9 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
 
     expect(recorded).toHaveLength(1);
     expect(recorded[0].headers['x-meli-session-id']).toBe('device-session-123');
+    expect(recorded[0].headers['x-product-id']).toBeTruthy();
+    expect(recorded[0].headers['x-tracking-id']).toMatch(/type:SDK/i);
+    expect(recorded[0].headers['user-agent']).toMatch(/MercadoPago Node\.js SDK/i);
     expect(recorded[0].body.transactions.payments[0].payment_method.statement_descriptor).toBe(
       'REDECO',
     );
@@ -334,6 +337,7 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: true,
       status: 201,
+      headers: new Headers(),
       json: async () => ({ id: 'ORD-PROD', status: 'action_required', status_detail: 'waiting_capture' }),
     } as Response);
 
@@ -358,6 +362,7 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       status: 201,
+      headers: new Headers(),
       json: async () => ({
         id: 'ORD-SAFE',
         status: 'action_required',
@@ -429,6 +434,7 @@ describe('MercadoPagoService HTTP Integration (local TCP server)', () => {
     const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
       ok: true,
       status: 200,
+      headers: new Headers(),
       json: async () => ({
         id: 'card/1',
         last_four_digits: '4242',

@@ -15,6 +15,14 @@ describe('MercadoPagoService (Orders API)', () => {
       MERCADO_PAGO_ACCESS_TOKEN: 'APP_USR-real-token',
     });
 
+  const mockJsonResponse = (status: number, body: unknown = {}): Response =>
+    ({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: new Headers(),
+      json: async () => body,
+    }) as Response;
+
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -46,15 +54,13 @@ describe('MercadoPagoService (Orders API)', () => {
   it('should create a credit card order on POST /v1/orders with capture_mode manual, payer customer_id, external_reference, and normalize waiting_capture to authorized', async () => {
     const service = new MercadoPagoService(prodConfig());
 
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(201, {
         id: 'ORD01ABC',
         status: 'action_required',
         status_detail: 'waiting_capture',
       }),
-    } as Response);
+    );
 
     const created = await service.createPreauthorizedPayment(
       250,
@@ -104,15 +110,13 @@ describe('MercadoPagoService (Orders API)', () => {
   it('should send order items with external_code, title and string unit_price', async () => {
     const service = new MercadoPagoService(prodConfig());
 
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(201, {
         id: 'ORD_ITEM',
         status: 'processed',
         status_detail: 'accredited',
       }),
-    } as Response);
+    );
 
     await service.createPreauthorizedPayment(
       3200,
@@ -156,15 +160,13 @@ describe('MercadoPagoService (Orders API)', () => {
   it('should send quality fields in their documented Orders API locations', async () => {
     const service = new MercadoPagoService(prodConfig());
 
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(201, {
         id: 'ORD_QUALITY',
         status: 'processed',
         status_detail: 'accredited',
       }),
-    } as Response);
+    );
 
     await service.createPreauthorizedPayment(
       3200,
@@ -187,7 +189,12 @@ describe('MercadoPagoService (Orders API)', () => {
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('https://api.mercadopago.com/v1/orders');
     expect(init?.headers).toEqual(
-      expect.objectContaining({ 'X-Meli-Session-Id': 'device-session-123' }),
+      expect.objectContaining({
+        'X-Meli-Session-Id': 'device-session-123',
+        'X-Product-Id': expect.any(String),
+        'X-Tracking-Id': expect.stringMatching(/type:SDK/i),
+        'User-Agent': expect.stringMatching(/MercadoPago Node\.js SDK/i),
+      }),
     );
 
     const body = JSON.parse(String(init?.body));
@@ -219,8 +226,7 @@ describe('MercadoPagoService (Orders API)', () => {
     ['no payment is found', [], false],
   ])('should resolve a refused cancellation by the payment state when %s', async (_, results, expected) => {
     const service = new MercadoPagoService(prodConfig());
-    const reply = (status: number, body: unknown) =>
-      ({ ok: status < 400, status, json: async () => body }) as Response;
+    const reply = (status: number, body: unknown) => mockJsonResponse(status, body);
     const fetchSpy = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(reply(422, { errors: [{ code: 'operation_not_available' }] }))
@@ -242,14 +248,12 @@ describe('MercadoPagoService (Orders API)', () => {
 
   it('should read the payer identification from the saved card and never throw when it is unavailable', async () => {
     const service = new MercadoPagoService(prodConfig());
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(200, {
         id: 'card-1',
         cardholder: { name: 'APRO', identification: { type: 'DNI', number: 12345678 } },
       }),
-    } as Response);
+    );
 
     await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toEqual({
       type: 'DNI',
@@ -259,14 +263,12 @@ describe('MercadoPagoService (Orders API)', () => {
       'https://api.mercadopago.com/v1/customers/cust-1/cards/card-1',
     );
 
-    fetchSpy.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) } as Response);
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(404, {}));
     await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toBeNull();
 
-    fetchSpy.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ cardholder: { identification: { type: null, number: null } } }),
-    } as Response);
+    fetchSpy.mockResolvedValueOnce(
+      mockJsonResponse(200, { cardholder: { identification: { type: null, number: null } } }),
+    );
     await expect(service.getSavedCardIdentification('cust-1', 'card-1')).resolves.toBeNull();
 
     fetchSpy.mockRejectedValueOnce(new Error('timeout'));
@@ -276,15 +278,13 @@ describe('MercadoPagoService (Orders API)', () => {
   it('should omit capture_mode manual for debit cards, send payer email when no customerId, and normalize processed to approved', async () => {
     const service = new MercadoPagoService(prodConfig());
 
-    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(201, {
         id: 'ORD02DEB',
         status: 'processed',
         status_detail: 'accredited',
       }),
-    } as Response);
+    );
 
     const created = await service.createPreauthorizedPayment(
       125.5,
@@ -320,11 +320,7 @@ describe('MercadoPagoService (Orders API)', () => {
       },
     };
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => rawResponse,
-    } as Response);
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(mockJsonResponse(200, rawResponse));
 
     await expect(
       service.createPreauthorizedPayment(100, 'tok-fail', 'a@b.com', 'master'),
@@ -338,11 +334,7 @@ describe('MercadoPagoService (Orders API)', () => {
     const service = new MercadoPagoService(prodConfig());
     const fetchSpy = jest
       .spyOn(global, 'fetch')
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ id: 'ORD01', status: 'processed' }),
-      } as Response);
+      .mockResolvedValue(mockJsonResponse(200, { id: 'ORD01', status: 'processed' }));
 
     expect(await service.capturePayment('ORD01', 'cap-1')).toBe(true);
     expect(await service.cancelPayment('ORD01', 'can-1')).toBe(true);
@@ -390,11 +382,7 @@ describe('MercadoPagoService (Orders API)', () => {
     ];
 
     for (const [payload, expected] of cases) {
-      jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => payload,
-      } as Response);
+      jest.spyOn(global, 'fetch').mockResolvedValueOnce(mockJsonResponse(200, payload));
       expect(await service.getPaymentStatus('ORD-STATUS')).toBe(expected);
     }
   });
@@ -405,6 +393,7 @@ describe('MercadoPagoService (Orders API)', () => {
     jest.spyOn(global, 'fetch').mockResolvedValueOnce({
       ok: false,
       status: 502,
+      headers: new Headers(),
       json: async () => {
         throw new Error('Invalid JSON');
       },
@@ -416,25 +405,13 @@ describe('MercadoPagoService (Orders API)', () => {
 
   it('should cover authorized/unknown statuses, network exceptions, and non-prod mock paths', async () => {
     const prodService = new MercadoPagoService(prodConfig());
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ status: 'authorized' }),
-    } as Response);
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(mockJsonResponse(200, { status: 'authorized' }));
     expect(await prodService.getPaymentStatus('ORD-AUTH')).toBe('authorized');
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ status: 'mystery_state' }),
-    } as Response);
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(mockJsonResponse(200, { status: 'mystery_state' }));
     expect(await prodService.getPaymentStatus('ORD-MYSTERY')).toBeNull();
 
-    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-      json: async () => ({}),
-    } as Response);
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce(mockJsonResponse(404, {}));
     expect(await prodService.getPaymentStatus('ORD-404')).toBeNull();
 
     jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('network down'));
@@ -472,53 +449,31 @@ describe('MercadoPagoService (Orders API)', () => {
 
     const fetchSpy = jest.spyOn(global, 'fetch');
 
-    fetchSpy.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ results: [{ id: 'cust-found' }] }),
-    } as Response);
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(200, { results: [{ id: 'cust-found' }] }));
     expect(await service.getOrCreateCustomer('vecino@test.com')).toBe('cust-found');
     expect(fetchSpy.mock.calls[0][0]).toBe(
       'http://127.0.0.1:4010/v1/customers/search?email=vecino%40test.com',
     );
 
     fetchSpy
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ results: [] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        json: async () => ({ id: 'cust-created' }),
-      } as Response);
+      .mockResolvedValueOnce(mockJsonResponse(200, { results: [] }))
+      .mockResolvedValueOnce(mockJsonResponse(201, { id: 'cust-created' }));
     expect(await service.getOrCreateCustomer('new@test.com')).toBe('cust-created');
 
     fetchSpy
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        json: async () => ({}),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 400,
-        json: async () => ({ message: 'bad email' }),
-      } as Response);
+      .mockResolvedValueOnce(mockJsonResponse(500, {}))
+      .mockResolvedValueOnce(mockJsonResponse(400, { message: 'bad email' }));
     await expect(service.getOrCreateCustomer('bad@test.com')).rejects.toThrow('bad email');
 
-    fetchSpy.mockResolvedValueOnce({
-      ok: true,
-      status: 201,
-      json: async () => ({
+    fetchSpy.mockResolvedValueOnce(
+      mockJsonResponse(201, {
         id: 987,
         last_four_digits: '4242',
         payment_method: { id: 'master' },
         expiration_month: 8,
         expiration_year: 2029,
       }),
-    } as Response);
+    );
     expect(await service.saveCard('cust-created', 'tok-save')).toEqual({
       id: '987',
       last_four: '4242',
@@ -527,26 +482,57 @@ describe('MercadoPagoService (Orders API)', () => {
       expiration_yr: 2029,
     });
 
-    fetchSpy.mockResolvedValueOnce({
-      ok: false,
-      status: 400,
-      json: async () => ({ message: 'invalid card token' }),
-    } as Response);
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(400, { message: 'invalid card token' }));
     await expect(service.saveCard('cust-created', 'tok-bad')).rejects.toMatchObject({
       message: 'invalid card token',
     });
 
-    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200 } as Response);
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(200, {}));
     expect(await service.deleteCard('cust-created', 'card-1')).toBe(true);
 
-    fetchSpy.mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-      json: async () => ({ message: 'card not found' }),
-    } as Response);
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse(404, { message: 'card not found' }));
     expect(await service.deleteCard('cust-created', 'card-missing')).toBe(false);
 
     fetchSpy.mockRejectedValueOnce(new Error('socket hang up'));
     expect(await service.deleteCard('cust-created', 'card-err')).toBe(false);
+  });
+
+  it('should not leak X-Meli-Session-Id or X-Idempotency-Key across consecutive SDK requests', async () => {
+    const service = new MercadoPagoService(prodConfig());
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse(201, { id: 'ORD-1', status: 'action_required', status_detail: 'waiting_capture' }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse(201, { id: 'ORD-2', status: 'processed', status_detail: 'accredited' }),
+      );
+
+    await service.createPreauthorizedPayment(
+      100,
+      'tok-1',
+      'a@b.com',
+      'visa',
+      undefined,
+      'idem-first',
+      'credit_card',
+      'ext-1',
+      { deviceId: 'device-1' },
+    );
+    await service.createPreauthorizedPayment(
+      200,
+      'tok-2',
+      'b@b.com',
+      'debvisa',
+      undefined,
+      'idem-second',
+    );
+
+    const firstHeaders = fetchSpy.mock.calls[0][1]?.headers as Record<string, string>;
+    const secondHeaders = fetchSpy.mock.calls[1][1]?.headers as Record<string, string>;
+    expect(firstHeaders['X-Meli-Session-Id']).toBe('device-1');
+    expect(firstHeaders['X-Idempotency-Key']).toBe('idem-first');
+    expect(secondHeaders['X-Meli-Session-Id']).toBeUndefined();
+    expect(secondHeaders['X-Idempotency-Key']).toBe('idem-second');
   });
 });

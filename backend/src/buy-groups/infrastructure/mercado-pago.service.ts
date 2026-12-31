@@ -5,6 +5,15 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+import {
+  Customer,
+  CustomerCard,
+  MercadoPagoConfig,
+  Order,
+  Payment,
+} from 'mercadopago';
+import type { Options as MercadoPagoRequestOptions } from 'mercadopago/dist/types';
+import { AppConfig as SdkAppConfig } from 'mercadopago/dist/utils/config';
 
 const MP_TIMEOUT_MS = 15000;
 const OFFICIAL_MP_API_BASE_URL = 'https://api.mercadopago.com';
@@ -79,8 +88,64 @@ export class MercadoPagoService {
     return wantsMock;
   }
 
-  private async parseJsonSafe(response: Response): Promise<any> {
-    return response.json().catch(() => ({}));
+  /**
+   * Crea una configuración nueva por llamada para evitar que los clientes del SDK
+   * muten `options` compartidas entre requests concurrentes (idempotencyKey / meliSessionId).
+   */
+  private createSdkConfig(options?: MercadoPagoRequestOptions): MercadoPagoConfig {
+    return new MercadoPagoConfig({
+      accessToken: this.accessToken,
+      options: {
+        timeout: MP_TIMEOUT_MS,
+        maxRetries: 0,
+        ...options,
+      },
+    });
+  }
+
+  private async runWithSdkBaseUrl<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.apiBaseUrl === OFFICIAL_MP_API_BASE_URL) {
+      return operation();
+    }
+
+    const mutableConfig = SdkAppConfig as { BASE_URL: string };
+    const previousBaseUrl = mutableConfig.BASE_URL;
+    mutableConfig.BASE_URL = this.apiBaseUrl;
+    try {
+      return await operation();
+    } finally {
+      mutableConfig.BASE_URL = previousBaseUrl;
+    }
+  }
+
+  private extractRawError(error: unknown): Record<string, any> {
+    if (!error || typeof error !== 'object') {
+      return {};
+    }
+
+    const err = error as Record<string, any>;
+    if (err.raw && typeof err.raw === 'object') {
+      return err.raw;
+    }
+
+    if (typeof err.message === 'string' && err.message.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(err.message);
+        if (parsed && typeof parsed === 'object') {
+          return parsed;
+        }
+      } catch {
+        // Fall through to structured properties when message is not JSON.
+      }
+    }
+
+    return {
+      ...(typeof err.message === 'string' ? { message: err.message } : {}),
+      ...(typeof err.status === 'number' ? { status: err.status } : {}),
+      ...(Array.isArray(err.causes) && err.causes.length > 0 ? { cause: err.causes } : {}),
+      ...(Array.isArray(err.cause) && err.cause.length > 0 ? { cause: err.cause } : {}),
+      ...(Array.isArray(err.errors) && err.errors.length > 0 ? { errors: err.errors } : {}),
+    };
   }
 
   private resolveCardPaymentType(
@@ -133,10 +198,9 @@ export class MercadoPagoService {
     return null;
   }
 
-  private hasOrderError(response: Response, data: any): boolean {
+  private hasOrderError(data: any): boolean {
     const orderData = data?.data ?? data;
     return (
-      !response.ok ||
       orderData?.status === 'failed' ||
       (Array.isArray(data?.errors) && data.errors.length > 0)
     );
@@ -155,25 +219,22 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(
-        `${this.apiBaseUrl}/v1/orders/${encodeURIComponent(orderId)}/${action}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
-            'X-Idempotency-Key': idempotencyKey || `${action}-${orderId}`,
-          },
-          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-        },
-      );
+      const effectiveKey = idempotencyKey || `${action}-${orderId}`;
+      const orderClient = new Order(this.createSdkConfig({ idempotencyKey: effectiveKey }));
+      const data = await this.runWithSdkBaseUrl(() => {
+        if (action === 'capture') {
+          return orderClient.capture({ id: orderId });
+        }
+        if (action === 'cancel') {
+          return orderClient.cancel({ id: orderId });
+        }
+        return orderClient.refund({ id: orderId });
+      });
 
-      const data = await this.parseJsonSafe(response);
-
-      if (this.hasOrderError(response, data)) {
-        const msg = data?.errors?.[0]?.message || data?.message || 'unknown';
+      if (this.hasOrderError(data)) {
+        const msg = (data as any)?.errors?.[0]?.message || (data as any)?.message || 'unknown';
         this.logger.error(
-          `Error al ${actionLabel || action} orden ${orderId} (HTTP ${response.status}): ${msg}`,
+          `Error al ${actionLabel || action} orden ${orderId}: ${msg}`,
         );
         return false;
       }
@@ -181,7 +242,16 @@ export class MercadoPagoService {
       this.logger.log(`Orden ${orderId} procesada con éxito (${action}).`);
       return true;
     } catch (error: any) {
-      this.logger.error(`Excepción en ${action} (${orderId}): ${error.message}`);
+      const raw = this.extractRawError(error);
+      const status = raw?.status ?? error?.status;
+      const msg = raw?.errors?.[0]?.message || raw?.message || error?.message || 'unknown';
+      if (status) {
+        this.logger.error(
+          `Error al ${actionLabel || action} orden ${orderId} (HTTP ${status}): ${msg}`,
+        );
+      } else {
+        this.logger.error(`Excepción en ${action} (${orderId}): ${msg}`);
+      }
       return false;
     }
   }
@@ -243,7 +313,11 @@ export class MercadoPagoService {
       }
 
       const items: Array<Record<string, any>> | undefined =
-        options?.itemId || options?.itemDescription || options?.itemCategoryId || options?.itemQuantity || options?.itemUnitPrice
+        options?.itemId ||
+        options?.itemDescription ||
+        options?.itemCategoryId ||
+        options?.itemQuantity ||
+        options?.itemUnitPrice
           ? [
               {
                 external_code: String(options.itemId || '').replace(/-/g, '').slice(0, 30),
@@ -292,35 +366,30 @@ export class MercadoPagoService {
         `Enviando orden a MP (/v1/orders) | Monto: $${formattedAmount} | Método: ${paymentMethodId} (${paymentType}) | IdempotencyKey: ${effectiveIdempotencyKey}`,
       );
 
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${this.accessToken}`,
-        'Content-Type': 'application/json',
-        'X-Idempotency-Key': effectiveIdempotencyKey,
-      };
-      if (options?.deviceId) {
-        headers['X-Meli-Session-Id'] = options.deviceId;
-      }
+      const orderClient = new Order(
+        this.createSdkConfig({
+          idempotencyKey: effectiveIdempotencyKey,
+          ...(options?.deviceId ? { meliSessionId: options.deviceId } : {}),
+        }),
+      );
 
-      const response = await fetch(`${this.apiBaseUrl}/v1/orders`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const data = await this.parseJsonSafe(response);
+      const data: any = await this.runWithSdkBaseUrl(() =>
+        orderClient.create({ body: requestBody as any }),
+      );
       const orderData = data?.data ?? data;
 
-      if (this.hasOrderError(response, data)) {
+      if (this.hasOrderError(data)) {
         const reasons = (Array.isArray(data?.errors) ? data.errors : [])
           .flatMap((item: any) => [item?.code, ...(item?.details ?? [])])
           .filter(Boolean)
           .join(' | ');
         this.logger.error(
-          `Error en Mercado Pago al crear orden (HTTP ${response.status}): ${reasons || 'sin detalle'}`,
+          `Error en Mercado Pago al crear orden (HTTP ${data?.api_response?.status ?? 200}): ${reasons || 'sin detalle'}`,
         );
         const error = new Error(
-          data?.errors?.[0]?.message || data?.message || 'Error al comunicarse con Mercado Pago.',
+          data?.errors?.[0]?.message ||
+            data?.message ||
+            'Error al comunicarse con Mercado Pago.',
         );
         (error as any).raw = data;
         throw error;
@@ -330,8 +399,32 @@ export class MercadoPagoService {
       this.logger.log(`Orden creada con éxito en MP: ${orderData.id} (estado: ${normalizedStatus})`);
       return { id: String(orderData.id), status: normalizedStatus };
     } catch (error: any) {
-      this.logger.error(`Excepción en createPreauthorizedPayment: ${error.message}`);
-      throw error;
+      if (error?.raw) {
+        this.logger.error(`Excepción en createPreauthorizedPayment: ${error.message}`);
+        throw error;
+      }
+
+      const raw = this.extractRawError(error);
+      const reasons = (Array.isArray(raw?.errors) ? raw.errors : [])
+        .flatMap((item: any) => [item?.code, ...(item?.details ?? [])])
+        .filter(Boolean)
+        .join(' | ');
+      const status = raw?.status ?? error?.status;
+      if (status) {
+        this.logger.error(
+          `Error en Mercado Pago al crear orden (HTTP ${status}): ${reasons || raw?.message || 'sin detalle'}`,
+        );
+      }
+
+      const message =
+        raw?.errors?.[0]?.message ||
+        raw?.message ||
+        error?.message ||
+        'Error al comunicarse con Mercado Pago.';
+      this.logger.error(`Excepción en createPreauthorizedPayment: ${message}`);
+      const wrapped = new Error(message);
+      (wrapped as any).raw = raw;
+      throw wrapped;
     }
   }
 
@@ -351,12 +444,14 @@ export class MercadoPagoService {
    */
   private async isPaymentAlreadyReleased(orderId: string): Promise<boolean> {
     try {
-      const order = await this.getJson(`/v1/orders/${encodeURIComponent(orderId)}`);
+      const orderClient = new Order(this.createSdkConfig());
+      const order: any = await this.runWithSdkBaseUrl(() => orderClient.get({ id: orderId }));
       const reference = (order?.data ?? order)?.external_reference;
       if (!reference) return false;
 
-      const search = await this.getJson(
-        `/v1/payments/search?external_reference=${encodeURIComponent(reference)}`,
+      const paymentClient = new Payment(this.createSdkConfig());
+      const search: any = await this.runWithSdkBaseUrl(() =>
+        paymentClient.search({ options: { external_reference: reference } }),
       );
       const payments: any[] = Array.isArray(search?.results) ? search.results : [];
       const released =
@@ -372,15 +467,6 @@ export class MercadoPagoService {
     }
   }
 
-  private async getJson(path: string): Promise<any> {
-    const response = await fetch(`${this.apiBaseUrl}${path}`, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${this.accessToken}` },
-      signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-    });
-    return response.ok ? await this.parseJsonSafe(response) : null;
-  }
-
   async refundPayment(orderId: string, idempotencyKey?: string): Promise<boolean> {
     return this.postOrderAction(orderId, 'refund', idempotencyKey, 'reembolsar');
   }
@@ -391,22 +477,8 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(
-        `${this.apiBaseUrl}/v1/orders/${encodeURIComponent(orderId)}`,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-          },
-          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-        },
-      );
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const data = await this.parseJsonSafe(response);
+      const orderClient = new Order(this.createSdkConfig());
+      const data = await this.runWithSdkBaseUrl(() => orderClient.get({ id: orderId }));
       return this.normalizeOrderStatus(data);
     } catch {
       return null;
@@ -426,24 +498,19 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(
-        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards/${encodeURIComponent(cardId)}`,
-        {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${this.accessToken}` },
-          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-        },
+      const cardClient = new CustomerCard(this.createSdkConfig());
+      const card: any = await this.runWithSdkBaseUrl(() =>
+        cardClient.get({ customerId, cardId }),
       );
-      if (!response.ok) {
-        this.logger.warn(`No se pudo consultar la tarjeta guardada (HTTP ${response.status}).`);
-        return null;
-      }
-
-      const card = await this.parseJsonSafe(response);
       const { type, number } = card?.cardholder?.identification ?? {};
       return type && number ? { type: String(type), number: String(number) } : null;
     } catch (error: any) {
-      this.logger.warn(`Excepción al consultar la tarjeta guardada: ${error.message}`);
+      const status = error?.status;
+      if (status) {
+        this.logger.warn(`No se pudo consultar la tarjeta guardada (HTTP ${status}).`);
+      } else {
+        this.logger.warn(`Excepción al consultar la tarjeta guardada: ${error.message}`);
+      }
       return null;
     }
   }
@@ -455,49 +522,36 @@ export class MercadoPagoService {
     }
 
     try {
-      const searchResponse = await fetch(
-        `${this.apiBaseUrl}/v1/customers/search?email=${encodeURIComponent(email)}`,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-        },
-      );
-
-      if (searchResponse.ok) {
-        const searchData = await this.parseJsonSafe(searchResponse);
-        if (searchData.results && searchData.results.length > 0) {
+      try {
+        const searchClient = new Customer(this.createSdkConfig());
+        const searchData: any = await this.runWithSdkBaseUrl(() =>
+          searchClient.search({ options: { email } }),
+        );
+        if (searchData?.results && searchData.results.length > 0 && searchData.results[0]?.id) {
           this.logger.log(`Cliente encontrado en Mercado Pago: ${searchData.results[0].id}`);
-          return searchData.results[0].id;
+          return String(searchData.results[0].id);
         }
+      } catch {
+        // Fall through to customer creation when search fails.
       }
 
       this.logger.log('Creando nuevo cliente en Mercado Pago.');
-      const createResponse = await fetch(`${this.apiBaseUrl}/v1/customers`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email }),
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const createData = await this.parseJsonSafe(createResponse);
-
-      if (!createResponse.ok) {
-        this.logger.error(`Error al crear cliente en Mercado Pago (HTTP ${createResponse.status}).`);
-        throw new Error(createData.message || 'Error al crear cliente en Mercado Pago');
-      }
+      const createClient = new Customer(this.createSdkConfig());
+      const createData: any = await this.runWithSdkBaseUrl(() =>
+        createClient.create({ body: { email } }),
+      );
 
       this.logger.log(`Cliente creado con éxito: ${createData.id}`);
-      return createData.id;
+      return String(createData.id);
     } catch (error: any) {
-      this.logger.error(`Excepción en getOrCreateCustomer: ${error.message}`);
-      throw error;
+      const raw = this.extractRawError(error);
+      const status = raw?.status ?? error?.status;
+      if (status) {
+        this.logger.error(`Error al crear cliente en Mercado Pago (HTTP ${status}).`);
+      }
+      const message = raw?.message || error?.message || 'Error al crear cliente en Mercado Pago';
+      this.logger.error(`Excepción en getOrCreateCustomer: ${message}`);
+      throw new Error(message);
     }
   }
 
@@ -518,26 +572,10 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(
-        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards`,
-        {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ token }),
-        signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-      });
-
-      const data = await this.parseJsonSafe(response);
-
-      if (!response.ok) {
-        this.logger.error(`Error al guardar tarjeta en Mercado Pago (HTTP ${response.status}).`);
-        const error = new Error(data.message || 'Error al guardar tarjeta en Mercado Pago');
-        (error as any).raw = data;
-        throw error;
-      }
+      const cardClient = new CustomerCard(this.createSdkConfig());
+      const data: any = await this.runWithSdkBaseUrl(() =>
+        cardClient.create({ customerId, body: { token } }),
+      );
 
       this.logger.log(`Tarjeta guardada con éxito en Mercado Pago: ${data.id}`);
       return {
@@ -548,8 +586,16 @@ export class MercadoPagoService {
         expiration_yr: Number(data.expiration_year),
       };
     } catch (error: any) {
-      this.logger.error(`Excepción en saveCard: ${error.message}`);
-      throw error;
+      const raw = this.extractRawError(error);
+      const status = raw?.status ?? error?.status;
+      if (status) {
+        this.logger.error(`Error al guardar tarjeta en Mercado Pago (HTTP ${status}).`);
+      }
+      const message = raw?.message || error?.message || 'Error al guardar tarjeta en Mercado Pago';
+      this.logger.error(`Excepción en saveCard: ${message}`);
+      const wrapped = new Error(message);
+      (wrapped as any).raw = raw;
+      throw wrapped;
     }
   }
 
@@ -564,28 +610,19 @@ export class MercadoPagoService {
     }
 
     try {
-      const response = await fetch(
-        `${this.apiBaseUrl}/v1/customers/${encodeURIComponent(customerId)}/cards/${encodeURIComponent(cardId)}`,
-        {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          signal: AbortSignal.timeout(MP_TIMEOUT_MS),
-        },
-      );
-
-      if (!response.ok) {
-        const data = await this.parseJsonSafe(response);
-        this.logger.error(`Error al borrar tarjeta en Mercado Pago (HTTP ${response.status}): ${data.message || 'unknown'}`);
-        return false;
-      }
-
+      const cardClient = new CustomerCard(this.createSdkConfig());
+      await this.runWithSdkBaseUrl(() => cardClient.remove({ customerId, cardId }));
       this.logger.log(`Tarjeta ${cardId} borrada con éxito de Mercado Pago.`);
       return true;
     } catch (error: any) {
-      this.logger.error(`Excepción en deleteCard: ${error.message}`);
+      const raw = this.extractRawError(error);
+      const status = raw?.status ?? error?.status;
+      const msg = raw?.message || error?.message || 'unknown';
+      if (status) {
+        this.logger.error(`Error al borrar tarjeta en Mercado Pago (HTTP ${status}): ${msg}`);
+      } else {
+        this.logger.error(`Excepción en deleteCard: ${msg}`);
+      }
       return false;
     }
   }
