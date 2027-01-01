@@ -75,7 +75,8 @@ Adoptamos el estándar de **Conventional Commits** en español con prefijos téc
 ---
 
 ## 6. Integración con Mercado Pago
-* **Entorno Productivo y Protecciones**: No se utiliza el Sandbox de Mercado Pago por inestabilidad del entorno de pruebas externo; sin embargo, en entornos locales/testing (`NODE_ENV !== 'production'`) se permite `BYPASS_PAYMENTS=true`. En `NODE_ENV=production`, `MercadoPagoService` falla cerrado si falta `MERCADO_PAGO_ACCESS_TOKEN`, si empieza con `MOCK_` o si `BYPASS_PAYMENTS=true`. Todo request externo usa timeout (`15s`) y clave `X-Idempotency-Key` determinística.
+* **Sandbox y Pruebas**: Se utiliza el Sandbox de Mercado Pago (credenciales y usuarios de prueba) en desarrollo y testing; la integración está homologada al 100/100 con él. En entornos locales/testing (`NODE_ENV !== 'production'`) también se permite `BYPASS_PAYMENTS=true`. Los webhooks no se prueban contra Render: si se necesitan en local, se expone el puerto del backend con un túnel (ngrok o Cloudflare Tunnel) y se configura esa URL en la aplicación de prueba de Mercado Pago.
+* **Entorno Productivo y Protecciones**: En `NODE_ENV=production`, `MercadoPagoService` falla cerrado si falta `MERCADO_PAGO_ACCESS_TOKEN`, si empieza con `MOCK_` o si `BYPASS_PAYMENTS=true`. Todo request externo usa timeout (`15s`) y clave `X-Idempotency-Key` determinística.
 
 ---
 
