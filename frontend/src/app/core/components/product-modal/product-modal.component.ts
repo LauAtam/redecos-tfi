@@ -262,7 +262,7 @@ export class ProductModalComponent implements OnChanges {
   formatCardOptionText(card: UserCard): string {
     const brand = card.brand.charAt(0).toUpperCase() + card.brand.slice(1).toLowerCase();
     const year = String(card.expiration_yr % 100).padStart(2, '0');
-    return `${brand} •••• ${card.last_four} · ${card.expiration_mo}/${year}`;
+    return `${brand} •••• ${card.last_four} · ${String(card.expiration_mo).padStart(2, '0')}/${year}`;
   }
 
   onSelectedCardIdChange(cardId: string) {

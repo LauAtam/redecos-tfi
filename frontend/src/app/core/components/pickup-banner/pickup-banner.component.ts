@@ -43,9 +43,13 @@ export class PickupBannerComponent implements OnInit {
   }
 
   async ngOnInit(): Promise<void> {
-    const { data, error } = await this.appFacadeService.getMyOrders();
-    if (!error && data) {
-      this.readyCount.set(countReadyForPickup(data));
+    try {
+      const { data, error } = await this.appFacadeService.getMyOrders();
+      if (!error && data) {
+        this.readyCount.set(countReadyForPickup(data));
+      }
+    } catch {
+      // Informative banner only: stay hidden on any load failure.
     }
   }
 }

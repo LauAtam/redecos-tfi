@@ -224,7 +224,7 @@ describe('ProductModalComponent', () => {
       /^(Cierra en \d{2}:\d{2} Hs|Cierra ahora)$/,
     );
     expect(component.formatCardOptionText(getMockUserCard())).toBe(
-      'Visa •••• 4242 · 8/32',
+      'Visa •••• 4242 · 08/32',
     );
 
     const card1 = getMockUserCard({ id: 'card-1', last_four: '4242' });
