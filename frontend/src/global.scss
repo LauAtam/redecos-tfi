@@ -28,6 +28,39 @@
 /* Tailwind CSS (loaded last so utility classes take priority over Ionic resets) */
 @import "tailwindcss";
 
+/*
+ * Design tokens de Redeco (fuente de verdad, ver DESIGN.md).
+ * `static` fuerza a emitir todas las variables, incluso las usadas solo
+ * desde `[--background:var(--color-brand)]` o desde theme/variables.scss.
+ * Los tokens de Ionic (--ion-color-*) toman su valor de aqui.
+ */
+@theme static {
+	/* Dos tintas: verde para actuar, azul para estructurar */
+	--color-brand: #006b4d;
+	--color-brand-deep: #005e44;
+	--color-brand-soft: #e6f4f0;
+	--color-navy: #002d4b;
+
+	/* Neutros */
+	--color-canvas: #f8fafc;
+	--color-surface: #ffffff;
+	--color-surface-muted: #f1f5f9;
+	--color-line: #e2e8f0;
+	--color-ink: #0f172a;
+	--color-ink-soft: #475569;
+	--color-ink-faint: #64748b;
+
+	/* Estado */
+	--color-warning: #b45309;
+	--color-danger: #dc2626;
+	--color-danger-soft: #fef2f2;
+	--color-danger-line: #fca5a5;
+
+	/* Tipografia: Righteous solo para logotipo y titulos, Outfit para el resto */
+	--font-brand: "Righteous", sans-serif;
+	--font-sans: "Outfit", system-ui, sans-serif;
+}
+
 
 /**
  * Ionic Dark Mode
@@ -47,18 +80,18 @@ body {
 
 body {
 	margin: 0;
-	background: #f8fafc;
-	color: #0f172a;
+	background: var(--color-canvas);
+	color: var(--color-ink);
 	padding: 0;
 }
 
 ::selection {
-	background: rgba(0, 107, 77, 0.18);
-	color: #002d4b;
+	background: color-mix(in srgb, var(--color-brand) 18%, transparent);
+	color: var(--color-navy);
 }
 
 :focus-visible {
-	outline: 2px solid #006b4d;
+	outline: 2px solid var(--color-brand);
 	outline-offset: 2px;
 }
 
@@ -74,7 +107,7 @@ body {
 }
 
 .alert-button-confirm-danger {
-	color: #dc2626 !important;
+	color: var(--color-danger) !important;
 	font-weight: 700 !important;
 }
 
