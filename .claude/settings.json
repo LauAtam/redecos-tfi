@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/package-lock.json)",
+      "Read(**/*.pdf)",
+      "Read(supabase/prod_schema_crudo.sql)"
+    ]
+  }
+}

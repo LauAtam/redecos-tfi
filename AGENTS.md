@@ -83,3 +83,14 @@ Adoptamos el estándar de **Conventional Commits** en español con prefijos téc
 * **Nombre Oficial**: El nombre exclusivo de la plataforma y del proyecto es **Redeco** (en singular, nunca agregar una `'s'` final).
 * **Significado**: **Redeco – Red de compras comunitarias**.
 * **Regla Estricta**: Prohibido usar plurales o variantes con `'s'` final sobre la marca en código, UI, plantillas, correos o documentación; usar siempre **Redeco**.
+
+---
+
+## 8. Delegación a subagentes y ahorro de tokens
+* **Sesión principal (Sonnet) como orquestadora**: delegar según el tipo de tarea usando los agentes de `.claude/agents/`:
+  * `explorer` (haiku): exploración amplia, búsquedas y mapeo de código (solo lectura).
+  * `implementer` (sonnet): implementación con alcance y plan ya definidos.
+  * `auditor` (opus): revisión de seguridad, pagos, RLS y concurrencia; usar solo en cambios críticos.
+* Delegar únicamente exploración amplia o trabajo mecánico voluminoso; las tareas chicas se resuelven inline (cada subagente recarga contexto).
+* Para preguntas estructurales, consultar primero CodeGraph (`.codegraph/`) antes de usar Grep/Read masivos.
+* No leer lockfiles, PDFs ni `supabase/prod_schema_crudo.sql` (bloqueados en `.claude/settings.json`).
