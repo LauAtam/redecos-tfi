@@ -6,12 +6,13 @@
  * los gráficos sigan a la marca. Los valores de respaldo solo se usan cuando la
  * hoja de estilos no está cargada (por ejemplo, en pruebas unitarias).
  */
-export type BrandColorToken = 'brand' | 'navy' | 'ink-faint';
+export type BrandColorToken = 'brand' | 'navy' | 'ink-faint' | 'danger';
 
 const FALLBACK: Record<BrandColorToken, string> = {
   brand: '#006b4d',
   navy: '#002d4b',
   'ink-faint': '#64748b',
+  danger: '#dc2626',
 };
 
 export function brandColor(token: BrandColorToken): string {
@@ -28,4 +29,17 @@ export function withAlpha(color: string, alpha: number): string {
   if (!match) return color;
   const value = parseInt(match[1], 16);
   return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
+/**
+ * Paleta para series sin significado de estado (categorías, rankings). Respeta la
+ * Regla de las Dos Tintas: verde y azul de marca, un gris neutro y sus versiones
+ * atenuadas. Para estados con carga semántica (éxito, error) usar `brandColor`.
+ */
+export function categoricalPalette(count: number): string[] {
+  const brand = brandColor('brand');
+  const navy = brandColor('navy');
+  const neutral = brandColor('ink-faint');
+  const base = [brand, navy, neutral, withAlpha(brand, 0.45), withAlpha(navy, 0.45), withAlpha(neutral, 0.45)];
+  return Array.from({ length: count }, (_, i) => base[i % base.length]);
 }

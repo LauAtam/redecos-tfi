@@ -1,4 +1,4 @@
-import { brandColor, withAlpha } from './brand-colors.util';
+import { brandColor, categoricalPalette, withAlpha } from './brand-colors.util';
 
 describe('brand-colors.util', () => {
   afterEach(() => {
@@ -30,6 +30,31 @@ describe('brand-colors.util', () => {
 
     it('devuelve el color original si no es un hexadecimal válido', () => {
       expect(withAlpha('rgb(1, 2, 3)', 0.5)).toBe('rgb(1, 2, 3)');
+    });
+  });
+
+  describe('categoricalPalette', () => {
+    it('devuelve exactamente la cantidad de colores pedida', () => {
+      expect(categoricalPalette(0).length).toBe(0);
+      expect(categoricalPalette(3).length).toBe(3);
+      expect(categoricalPalette(9).length).toBe(9);
+    });
+
+    it('arranca con las dos tintas de la marca, verde y azul', () => {
+      const [first, second] = categoricalPalette(2);
+      expect(first).toBe('#006b4d');
+      expect(second).toBe('#002d4b');
+    });
+
+    it('no repite colores dentro de una misma paleta de hasta 6 elementos', () => {
+      const palette = categoricalPalette(6);
+      expect(new Set(palette).size).toBe(6);
+    });
+  });
+
+  describe('tokens de estado', () => {
+    it('expone el rojo de error como token de marca', () => {
+      expect(brandColor('danger')).toBe('#dc2626');
     });
   });
 });
