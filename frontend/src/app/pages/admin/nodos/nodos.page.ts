@@ -1,12 +1,9 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, inject } from '@angular/core';
 import {
   IonContent,
-  IonItem,
-  IonLabel,
   IonButton,
   IonIcon,
   IonSpinner,
-  IonCard,
   IonFab,
   IonFabButton,
   IonSearchbar,
@@ -33,12 +30,9 @@ import { HeaderComponent } from '../../../core/components/header/header.componen
   imports: [
     IonHeader,
     IonContent,
-    IonItem,
-    IonLabel,
     IonButton,
     IonIcon,
     IonSpinner,
-    IonCard,
     IonFab,
     IonFabButton,
     IonSearchbar,
@@ -227,17 +221,17 @@ export class NodosPage implements OnInit, OnDestroy {
 
     const title = document.createElement('div');
     title.style.margin = '0 0 4px';
-    title.style.color = '#002d4b';
+    title.style.color = "var(--color-navy)";
     title.style.fontWeight = '700';
     title.textContent = nodo.name || '';
 
     const addr = document.createElement('div');
     addr.style.margin = '0 0 4px';
-    addr.style.color = '#475569';
+    addr.style.color = "var(--color-ink-soft)";
     addr.textContent = nodo.address || '';
 
     const mgr = document.createElement('small');
-    mgr.style.color = '#475569';
+    mgr.style.color = "var(--color-ink-soft)";
     mgr.textContent = `Responsable: ${nodo.manager_name || ''}`;
 
     wrapper.appendChild(title);
@@ -256,7 +250,7 @@ export class NodosPage implements OnInit, OnDestroy {
       const lat = toCoord(nodo.latitude);
       const lng = toCoord(nodo.longitude);
       if (lat !== null && lng !== null) {
-        const marker = L.marker([lat, lng], { icon: REDECO_MARKER_ICON })
+        const marker = L.marker([lat, lng], { icon: REDECO_MARKER_ICON, title: nodo.name })
           .addTo(this.listMap!)
           .bindPopup(this.buildNodePopupElement(nodo));
         this.listMarkers.push(marker);
@@ -307,8 +301,8 @@ export class NodosPage implements OnInit, OnDestroy {
             const userIcon = L.divIcon({
               html: `
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <circle cx="12" cy="12" r="8" fill="#002d4b" stroke="#ffffff" stroke-width="2"/>
-                  <circle cx="12" cy="12" r="10" fill="#002d4b" fill-opacity="0.2"/>
+                  <circle cx="12" cy="12" r="8" style="fill:var(--color-navy)" stroke="#ffffff" stroke-width="2"/>
+                  <circle cx="12" cy="12" r="10" style="fill:var(--color-navy)" fill-opacity="0.2"/>
                 </svg>
               `,
               className: 'user-location-marker',
@@ -317,6 +311,7 @@ export class NodosPage implements OnInit, OnDestroy {
             });
 
             this.userLocationMarker = L.marker([this.userLatitude, this.userLongitude], {
+              title: 'Tu ubicación',
               icon: userIcon,
             })
               .addTo(this.listMap)

@@ -38,4 +38,16 @@ describe('EmptyStateComponent', () => {
     btn.click();
     expect(spy).toHaveBeenCalledTimes(1);
   });
+
+  it('should use the refresh icon by default and a custom action icon when provided', () => {
+    fixture.componentRef.setInput('title', 'Sin grupos');
+    fixture.componentRef.setInput('actionLabel', 'Ver catálogo');
+    fixture.detectChanges();
+    const icon = () => fixture.nativeElement.querySelector('ion-button ion-icon') as HTMLElement & { name: string };
+    expect(icon().name).toBe('refresh-outline');
+
+    fixture.componentRef.setInput('actionIcon', 'storefront-outline');
+    fixture.detectChanges();
+    expect(icon().name).toBe('storefront-outline');
+  });
 });

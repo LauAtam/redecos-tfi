@@ -108,6 +108,21 @@ describe('CatalogTabComponent', () => {
     fixture.detectChanges();
   });
 
+  it('should render an accessible skeleton grid while products load', () => {
+    component.isLoadingProducts = true;
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    const status = host.querySelector('[role="status"]');
+    expect(status?.getAttribute('aria-label')).toBe('Cargando productos');
+    expect(status?.children.length).toBe(8);
+    expect(host.querySelector('ion-spinner')).toBeNull();
+
+    component.isLoadingProducts = false;
+    fixture.detectChanges();
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('should load categories, products, and active groups and react to node changes', async () => {
     await Promise.resolve();
     expect(component.categories().length).toBe(1);

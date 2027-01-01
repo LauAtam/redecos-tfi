@@ -25,6 +25,8 @@ import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { AddCardFormComponent } from '../../../core/components/add-card-form/add-card-form.component';
 import { Chart } from 'chart.js/auto';
+import { configureChartDefaults } from '../../../core/utils/chart-defaults.util';
+import { brandColor, categoricalPalette, withAlpha } from '../../../core/utils/brand-colors.util';
 
 @Component({
   selector: 'app-account-tab',
@@ -81,6 +83,7 @@ export class AccountTabComponent implements OnInit {
   private ordersStatusChart: Chart | undefined;
 
   constructor() {
+    configureChartDefaults();
     addIcons({
       personOutline,
       swapHorizontalOutline,
@@ -158,8 +161,8 @@ export class AccountTabComponent implements OnInit {
             datasets: [{
               label: 'Mi Ahorro Acumulado ($)',
               data: savingsData.data,
-              borderColor: '#006b4d',
-              backgroundColor: 'rgba(0, 107, 77, 0.05)',
+              borderColor: brandColor('brand'),
+              backgroundColor: withAlpha(brandColor('brand'), 0.05),
               fill: true,
               tension: 0.3,
               borderWidth: 2,
@@ -194,7 +197,7 @@ export class AccountTabComponent implements OnInit {
             labels: categoriesData.labels,
             datasets: [{
               data: categoriesData.data,
-              backgroundColor: ['#006b4d', '#002d4b', '#f59e0b', '#3b82f6', '#ec4899', '#8b5cf6'],
+              backgroundColor: categoricalPalette(categoriesData.labels?.length ?? 0),
               borderWidth: 1,
             }]
           },
@@ -225,7 +228,7 @@ export class AccountTabComponent implements OnInit {
             labels: ordersStatusData.labels,
             datasets: [{
               data: ordersStatusData.data,
-              backgroundColor: ['#f59e0b', '#3b82f6', '#006b4d', '#ef4444'],
+              backgroundColor: [brandColor('ink-faint'), brandColor('navy'), brandColor('brand'), brandColor('danger')],
               borderWidth: 1,
             }]
           },

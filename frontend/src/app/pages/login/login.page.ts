@@ -9,9 +9,6 @@ import {
 import { Router, RouterModule } from '@angular/router';
 import {
   IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
   IonInput,
   IonButton,
   IonIcon,
@@ -36,9 +33,6 @@ import { AppFacadeService } from '../../app-facade.service';
     ReactiveFormsModule,
     RouterModule,
     IonContent,
-    IonHeader,
-    IonTitle,
-    IonToolbar,
     IonInput,
     IonButton,
     IonIcon,

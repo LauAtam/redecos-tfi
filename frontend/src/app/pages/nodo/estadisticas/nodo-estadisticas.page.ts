@@ -21,6 +21,7 @@ import {
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { Chart } from 'chart.js/auto';
+import { configureChartDefaults } from '../../../core/utils/chart-defaults.util';
 import { HeaderComponent } from '../../../core/components/header/header.component';
 import { brandColor, withAlpha } from '../../../core/utils/brand-colors.util';
 
@@ -60,6 +61,7 @@ export class NodoEstadisticasPage implements OnInit {
   private topProductsChart: Chart | undefined;
 
   constructor() {
+    configureChartDefaults();
     addIcons({
       arrowBackOutline,
       cashOutline,

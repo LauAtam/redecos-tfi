@@ -113,6 +113,7 @@ export class NodoDetailModalComponent implements OnDestroy {
 
     this.modalMarker = L.marker([lat, lng], {
       icon: REDECO_MARKER_ICON,
+      title: 'Ubicación del nodo',
       draggable: false,
     }).addTo(this.modalMap);
 

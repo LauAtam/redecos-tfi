@@ -8,6 +8,7 @@ import {
   IonSegmentButton,
   IonSpinner,
 } from '@ionic/angular/standalone';
+import { ActivatedRoute } from '@angular/router';
 import { addIcons } from 'ionicons';
 import {
   businessOutline,
@@ -51,6 +52,7 @@ import { EmptyStateComponent } from '../../../core/components/empty-state/empty-
 export class NodoLogisticaPage implements OnInit {
   private readonly appFacadeService = inject(AppFacadeService);
   private readonly toastService = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   isLoading = signal<boolean>(false);
   selectedNodeId = signal<string>('');
@@ -75,6 +77,11 @@ export class NodoLogisticaPage implements OnInit {
   }
 
   async ngOnInit() {
+    const requestedTab = this.route.snapshot.queryParamMap.get('tab');
+    if (requestedTab === 'shipping' || requestedTab === 'pickup' || requestedTab === 'finalized') {
+      this.activeTab.set(requestedTab);
+    }
+
     this.isLoading.set(true);
 
     const defaultNodeId = this.currentUser()?.default_node_id || '';
@@ -134,7 +141,7 @@ export class NodoLogisticaPage implements OnInit {
         type: 'receive',
         label: 'Recibir en Nodo',
         icon: 'cube-outline',
-        colorClass: '[--background:#b45309] [--background-hover:#92400e] [--color:#ffffff]',
+        colorClass: '[--background:var(--color-navy)] [--background-hover:color-mix(in_srgb,var(--color-navy)_85%,black)] [--color:var(--color-surface)]',
       });
     }
 

@@ -119,10 +119,15 @@ Paleta de dos tintas sobre neutros fríos. El verde comunica acción y pertenenc
 - **Ámbar de Aviso** (#b45309): advertencias y reservas próximas a vencer.
 - **Rojo de Error** (#dc2626): errores, acciones destructivas y cierre de sesión. Acompañado de **Rojo Suave** (#fef2f2) como fondo y **Rojo Borde** (#fca5a5) como contorno.
 
+- **Línea Fuerte** (`line-strong`, #cbd5e1): bordes de controles y botones de contorno. **Rojo Profundo** (`danger-deep`, #b91c1c): texto sobre Rojo Suave.
+
+### Doctrina de estados
+Cuatro tonos semánticos, nunca colores por estado: **positivo** (verde suave: completado, confirmado, listo), **progreso** (azul suave: en proceso, en camino), **atención** (ámbar: abierto, pago retenido) y **negativo** (rojo suave: cancelado). Lo terminado sin acción queda **neutro**. Implementado en `buyGroupStatusClass` y `stockBadgeClass`. Los gráficos toman su paleta de `categoricalPalette()` (`brand-colors.util.ts`).
+
 ### Named Rules
 **La Regla de las Dos Tintas.** Verde para actuar, azul para estructurar. Ningún tercer color de acento entra a la interfaz; el azul `#3b82f6` y el rojo `#eb445a` de Ionic quedan fuera del sistema.
 
-**La Regla del Token.** El color se toma de un token (`var(--ion-color-primary)`, `var(--redeco-border)` o su equivalente en Tailwind), nunca se escribe como hex en una plantilla. *(Propuesta: hoy hay 50 hex distintos repartidos en las vistas.)*
+**La Regla del Token.** El color se toma de un token (`var(--ion-color-primary)`, `var(--redeco-border)` o su equivalente en Tailwind), nunca se escribe como hex en una plantilla. *(Aplicada: las plantillas y estilos de `src/app` ya no contienen hex ni grises `slate`.)*
 
 ## Typography
 
@@ -136,7 +141,7 @@ Paleta de dos tintas sobre neutros fríos. El verde comunica acción y pertenenc
 - **Cifras monetarias**: siempre con `tabular-nums` para alinear montos.
 
 ### Named Rules
-**La Regla del Piso de Lectura.** Ningún texto por debajo de 11 px. *(Propuesta: hoy hay 57 usos de `text-[9px]` y `text-[10px]`.)*
+**La Regla del Piso de Lectura.** Ningún texto por debajo de 11 px. *(Aplicada.)*
 
 ## Layout
 

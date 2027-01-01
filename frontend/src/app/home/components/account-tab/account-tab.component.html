@@ -3,72 +3,74 @@
   <div class="relative w-20 h-20 mb-3">
     <!-- User avatar mock or placeholder using person icon -->
     <div
-      class="w-full h-full rounded-full bg-slate-100 border-2 border-slate-200 shadow-sm flex items-center justify-center text-[#002d4b] text-3xl font-extrabold">
+      class="w-full h-full rounded-full bg-surface-muted border-2 border-line shadow-sm flex items-center justify-center text-navy text-3xl font-extrabold">
       <ion-icon name="person-outline"></ion-icon>
     </div>
   </div>
   @if (userName) {
-  <h2 class="font-bold text-base text-[#002d4b] m-0 mb-0.5">{{ userName }}</h2>
+  <h2 class="font-bold text-base text-navy m-0 mb-0.5">{{ userName }}</h2>
   }
   @if (userEmail) {
-  <p class="text-xs text-slate-500 m-0">{{ userEmail }}</p>
+  <p class="text-xs text-ink-faint m-0">{{ userEmail }}</p>
   }
 </section>
 
 @if (userRole() === 'ADMIN') {
 <div class="mb-4">
   <ion-button expand="block" (click)="goToAdminPanel()"
-    class="[--background:#002d4b] [--background-activated:#001e33] [--background-hover:#003b63] [--color:#ffffff] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0">
+    class="[--background:var(--color-navy)] [--background-activated:color-mix(in_srgb,var(--color-navy)_85%,black)] [--background-hover:color-mix(in_srgb,var(--color-navy)_85%,black)] [--color:var(--color-surface)] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0">
     <ion-icon name="shield-checkmark-outline" slot="start" class="mr-1.5"></ion-icon>
     Volver al panel de admin
   </ion-button>
 </div>
 }
 
+<div class="grid grid-cols-1 lg:grid-cols-2 lg:gap-6 lg:items-start">
+<div class="flex flex-col gap-4">
 <!-- Ahorro Acumulado Section -->
 <section
-  class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3 relative overflow-hidden mb-4">
-  <div class="absolute top-0 right-0 w-32 h-32 bg-[#006b4d]/5 rounded-bl-full -z-10"></div>
+  class="bg-surface rounded-xl shadow-sm border border-line p-4 flex flex-col gap-3 relative overflow-hidden">
+  <div class="absolute top-0 right-0 w-32 h-32 bg-brand/5 rounded-bl-full -z-10"></div>
 
   <div class="flex items-center gap-3">
-    <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-[#e6f4f0] text-[#006b4d] shrink-0">
+    <div class="flex items-center justify-center w-11 h-11 rounded-xl bg-brand-soft text-brand shrink-0">
       <ion-icon name="wallet-outline" class="text-xl"></ion-icon>
     </div>
     <div>
-      <span class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Mi Ahorro Acumulado</span>
-      <div class="text-xl font-extrabold text-[#006b4d] mt-0.5">
+      <span class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Mi Ahorro Acumulado</span>
+      <div class="text-xl font-extrabold text-brand mt-0.5">
         {{ totalSavings() | currency:'ARS':'symbol-narrow':'1.2-2' }}
       </div>
     </div>
   </div>
 
-  <p class="text-[10px] text-slate-500 m-0 leading-relaxed">
+  <p class="text-[11px] text-ink-faint m-0 leading-relaxed">
     Esto es lo que ahorraste comprando en conjunto con tus vecinos en comparación con los precios minoristas de góndola.
   </p>
 
   <ion-button expand="block" (click)="openStatsModal()"
-    class="[--background:#006b4d] [--color:#ffffff] [--border-radius:12px] font-bold text-xs h-9 m-0 mt-1">
+    class="[--background:var(--color-brand)] [--color:var(--color-surface)] [--border-radius:12px] font-bold text-xs h-9 m-0 mt-1">
     <ion-icon name="stats-chart-outline" slot="start" class="mr-1"></ion-icon>
     Ver mis Estadísticas
   </ion-button>
 </section>
 
 <!-- Preference Node Card -->
-<section class="bg-white rounded-xl shadow-sm border border-slate-100 p-4 flex flex-col gap-3 relative overflow-hidden">
-  <div class="absolute top-0 right-0 w-32 h-32 bg-[#006b4d]/5 rounded-bl-full -z-10"></div>
+<section class="bg-surface rounded-xl shadow-sm border border-line p-4 flex flex-col gap-3 relative overflow-hidden">
+  <div class="absolute top-0 right-0 w-32 h-32 bg-brand/5 rounded-bl-full -z-10"></div>
 
   <div class="flex justify-between items-start">
     <div>
-      <span class="text-[9px] font-bold text-slate-400 mb-1 uppercase tracking-wider block">Punto de Retiro de
+      <span class="text-[11px] font-bold text-ink-faint mb-1 uppercase tracking-wider block">Punto de Retiro de
         Preferencia</span>
 
       @if (activeNode) {
-      <div class="flex items-center gap-1.5 text-[#006b4d] mt-1">
+      <div class="flex items-center gap-1.5 text-brand mt-1">
         <ion-icon name="business-outline" class="text-base"></ion-icon>
         <p class="text-xs font-bold m-0">{{ activeNode.name }}</p>
       </div>
       } @else {
-      <div class="flex items-center gap-1.5 text-red-600 mt-1">
+      <div class="flex items-center gap-1.5 text-danger mt-1">
         <ion-icon name="help-circle-outline" class="text-base"></ion-icon>
         <p class="text-xs font-bold m-0">No seleccionado</p>
       </div>
@@ -77,24 +79,27 @@
   </div>
 
   @if (activeNode) {
-  <p class="text-xs text-slate-500 m-0">{{ activeNode.address }}</p>
+  <p class="text-xs text-ink-faint m-0">{{ activeNode.address }}</p>
   }
 
   <ion-button expand="block" fill="outline" routerLink="/cliente/seleccionar-nodo"
-    class="[--color:#006b4d] [--border-color:#e2e8f0] font-bold text-xs h-9 m-0 mt-1">
+    class="[--color:var(--color-brand)] [--border-color:var(--color-line)] font-bold text-xs h-9 m-0 mt-1">
     <ion-icon name="swap-horizontal-outline" slot="start" class="mr-1"></ion-icon>
     Cambiar Punto de Retiro
   </ion-button>
 </section>
 
+</div>
+
+<div class="flex flex-col gap-4 mt-4 lg:mt-0">
 <!-- Cards Management Section -->
-<section class="flex flex-col gap-2 mt-4">
-  <span class="text-[9px] font-bold text-slate-400 px-1 uppercase tracking-wider block mb-1">Tarjetas Guardadas</span>
+<section class="flex flex-col gap-2">
+  <span class="text-[11px] font-bold text-ink-faint px-1 uppercase tracking-wider block mb-1">Tarjetas Guardadas</span>
 
   <!-- Loader -->
   @if (isLoadingCards()) {
   <div class="flex justify-center py-4">
-    <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
+    <ion-spinner name="crescent" class="text-brand"></ion-spinner>
   </div>
   }
 
@@ -102,19 +107,18 @@
   @if (!isLoadingCards() && savedCards().length > 0) {
   <div class="flex flex-col gap-2">
     @for (card of savedCards(); track card.id) {
-    <div class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-slate-100">
+    <div class="flex items-center justify-between p-3 bg-surface rounded-xl shadow-sm border border-line">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-full bg-emerald-50 text-[#006b4d] flex items-center justify-center text-base">
+        <div class="w-8 h-8 rounded-full bg-brand-soft text-brand flex items-center justify-center text-base">
           <ion-icon name="card-outline"></ion-icon>
         </div>
         <div class="flex flex-col">
-          <span class="text-xs text-slate-700 font-bold capitalize">{{ card.brand }} terminado en {{ card.last_four
-            }}</span>
-          <span class="text-[9px] text-slate-400">Vence {{ card.expiration_mo }}/{{ card.expiration_yr }}</span>
+          <span class="text-sm text-ink font-bold"><span class="capitalize">{{ card.brand }}</span> •••• {{ card.last_four }}</span>
+          <span class="text-[11px] text-ink-faint">Vence {{ card.expiration_mo }}/{{ card.expiration_yr }}</span>
         </div>
       </div>
       <button (click)="deleteCard(card.id)" [disabled]="deletingCardId() === card.id"
-        class="text-red-500 hover:text-red-700 active:scale-95 transition-all bg-transparent border-0 outline-none p-1.5 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed">
+        class="text-danger hover:text-danger-deep active:scale-95 transition-all bg-transparent border-0 outline-none p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed">
         @if (deletingCardId() === card.id) {
         <ion-spinner name="crescent" class="w-4 h-4"></ion-spinner>
         } @else {
@@ -129,123 +133,124 @@
   <!-- Empty state -->
   @if (!isLoadingCards() && savedCards().length === 0) {
   <div
-    class="p-4 bg-white rounded-xl shadow-sm border border-slate-100 text-center flex flex-col items-center justify-center gap-1.5">
+    class="p-4 bg-surface rounded-xl shadow-sm border border-line text-center flex flex-col items-center justify-center gap-1.5">
     <ion-icon name="card-outline" class="text-slate-300 text-2xl"></ion-icon>
-    <p class="text-xs text-slate-500 font-medium m-0">No tenés tarjetas guardadas para tus compras rápidas.</p>
+    <p class="text-xs text-ink-faint font-medium m-0">No tenés tarjetas guardadas para tus compras rápidas.</p>
   </div>
   }
 
   <!-- Add Card Button -->
   <ion-button expand="block" fill="outline" (click)="openAddCardModal()"
-    class="[--color:#006b4d] [--border-color:#e2e8f0] font-bold text-xs h-9 m-0 mt-1">
+    class="[--color:var(--color-brand)] [--border-color:var(--color-line)] font-bold text-xs h-9 m-0 mt-1">
     <ion-icon name="add-outline" slot="start" class="mr-1"></ion-icon>
     Agregar Tarjeta
   </ion-button>
 </section>
 
 <!-- Account Options List -->
-<section class="flex flex-col gap-2 mt-4">
-  <span class="text-[9px] font-bold text-slate-400 px-1 uppercase tracking-wider block mb-1">Opciones de Cuenta</span>
+<section class="flex flex-col gap-2">
+  <span class="text-[11px] font-bold text-ink-faint px-1 uppercase tracking-wider block mb-1">Opciones de Cuenta</span>
 
   <div
-    class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-slate-100 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+    class="flex items-center justify-between p-3 bg-surface rounded-xl shadow-sm border border-line hover:bg-canvas active:scale-[0.98] transition-all cursor-pointer"
     (click)="goToMisCompras()">
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-full bg-emerald-50 text-[#006b4d] flex items-center justify-center text-base">
+      <div class="w-8 h-8 rounded-full bg-brand-soft text-brand flex items-center justify-center text-base">
         <ion-icon name="swap-horizontal-outline"></ion-icon>
       </div>
-      <span class="text-xs text-slate-700 font-semibold">Historial de Compras</span>
+      <span class="text-xs text-ink-soft font-semibold">Historial de Compras</span>
     </div>
-    <ion-icon name="chevron-forward-outline" class="text-slate-400 text-sm"></ion-icon>
+    <ion-icon name="chevron-forward-outline" class="text-ink-faint text-sm"></ion-icon>
   </div>
 
   @if (userRole() === 'NODO' || userRole() === 'ADMIN') {
   <div
-    class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-slate-100 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+    class="flex items-center justify-between p-3 bg-surface rounded-xl shadow-sm border border-line hover:bg-canvas active:scale-[0.98] transition-all cursor-pointer"
     (click)="goToConsolidacion()">
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center text-base">
+      <div class="w-8 h-8 rounded-full bg-amber-50 text-warning flex items-center justify-center text-base">
         <ion-icon name="clipboard-outline"></ion-icon>
       </div>
-      <span class="text-xs text-slate-700 font-semibold">Gestión de Pedidos</span>
+      <span class="text-xs text-ink-soft font-semibold">Gestión de Pedidos</span>
     </div>
-    <ion-icon name="chevron-forward-outline" class="text-slate-400 text-sm"></ion-icon>
+    <ion-icon name="chevron-forward-outline" class="text-ink-faint text-sm"></ion-icon>
   </div>
   }
 
-  <a class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-slate-100 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+  <a class="flex items-center justify-between p-3 bg-surface rounded-xl shadow-sm border border-line hover:bg-canvas active:scale-[0.98] transition-all cursor-pointer"
     routerLink="/faq">
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-full bg-emerald-50 text-[#006b4d] flex items-center justify-center text-base">
+      <div class="w-8 h-8 rounded-full bg-brand-soft text-brand flex items-center justify-center text-base">
         <ion-icon name="help-circle-outline"></ion-icon>
       </div>
-      <span class="text-xs text-slate-700 font-semibold">Ayuda (FAQ)</span>
+      <span class="text-xs text-ink-soft font-semibold">Ayuda (FAQ)</span>
     </div>
-    <ion-icon name="chevron-forward-outline" class="text-slate-400 text-sm"></ion-icon>
+    <ion-icon name="chevron-forward-outline" class="text-ink-faint text-sm"></ion-icon>
   </a>
 
-  <a class="flex items-center justify-between p-3 bg-white rounded-xl shadow-sm border border-slate-100 hover:bg-slate-50 active:scale-[0.98] transition-all cursor-pointer"
+  <a class="flex items-center justify-between p-3 bg-surface rounded-xl shadow-sm border border-line hover:bg-canvas active:scale-[0.98] transition-all cursor-pointer"
     routerLink="/terminos-condiciones">
     <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-full bg-emerald-50 text-[#006b4d] flex items-center justify-center text-base">
+      <div class="w-8 h-8 rounded-full bg-brand-soft text-brand flex items-center justify-center text-base">
         <ion-icon name="document-text-outline"></ion-icon>
       </div>
-      <span class="text-xs text-slate-700 font-semibold">Términos y condiciones</span>
+      <span class="text-xs text-ink-soft font-semibold">Términos y condiciones</span>
     </div>
-    <ion-icon name="chevron-forward-outline" class="text-slate-400 text-sm"></ion-icon>
+    <ion-icon name="chevron-forward-outline" class="text-ink-faint text-sm"></ion-icon>
   </a>
 </section>
 
+</div>
+</div>
+
 <!-- Logout Button -->
-<div class="mt-6 pt-4 border-t border-slate-100 flex justify-center">
-  <ion-button fill="clear" class="[--color:#dc2626] font-bold text-xs m-0" (click)="onLogout()">
+<div class="mt-6 pt-4 border-t border-line flex justify-center">
+  <ion-button fill="clear" class="[--color:var(--color-danger)] font-bold text-xs m-0" (click)="onLogout()">
     <ion-icon name="log-out-outline" slot="start" class="mr-1"></ion-icon>
     Cerrar sesión
   </ion-button>
 </div>
 
 <!-- Modal de Agregar Tarjeta -->
-<ion-modal [isOpen]="isAddCardModalOpen" (willDismiss)="closeAddCardModal()">
+<ion-modal [isOpen]="isAddCardModalOpen" class="card-modal" (willDismiss)="closeAddCardModal()">
   <ng-template>
     <ion-header class="ion-no-border">
-      <ion-toolbar class="[--background:#ffffff] border-b border-slate-100 px-2">
-        <ion-title class="text-[1.3rem] text-[#006b4d] tracking-tight drop-shadow-sm"
-          style="font-family: 'Righteous', sans-serif;">Nueva Tarjeta</ion-title>
+      <ion-toolbar class="[--background:var(--color-surface)] border-b border-line px-2">
+        <ion-title class="font-brand text-[1.3rem] text-brand tracking-tight drop-shadow-sm">Nueva Tarjeta</ion-title>
         <ion-buttons slot="end">
           <button (click)="closeAddCardModal()"
-            class="text-slate-400 hover:text-slate-600 bg-transparent border-0 outline-none p-1">
+            class="text-ink-faint hover:text-ink-soft bg-transparent border-0 outline-none p-1">
             <ion-icon name="close-outline" class="text-xl"></ion-icon>
           </button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding [--background:#f8fafc]">
+    <ion-content class="ion-padding [--background:var(--color-canvas)]">
       <app-add-card-form (cardSaved)="onCardSaved($event)"></app-add-card-form>
     </ion-content>
   </ng-template>
 </ion-modal>
 
 <!-- Modal de Estadísticas del Cliente -->
-<ion-modal [isOpen]="isStatsModalOpen" (willDismiss)="closeStatsModal()">
+<ion-modal [isOpen]="isStatsModalOpen" class="stats-modal" (willDismiss)="closeStatsModal()">
   <ng-template>
     <ion-header class="ion-no-border">
-      <ion-toolbar class="[--background:#ffffff] border-b border-slate-100 px-2">
-        <ion-title class="text-[1.3rem] text-[#006b4d] tracking-tight drop-shadow-sm"
-          style="font-family: 'Righteous', sans-serif;">Mis Estadísticas</ion-title>
+      <ion-toolbar class="[--background:var(--color-surface)] border-b border-line px-2">
+        <ion-title class="font-brand text-[1.3rem] text-brand tracking-tight drop-shadow-sm">Mis Estadísticas</ion-title>
         <ion-buttons slot="end">
-          <ion-button (click)="closeStatsModal()" class="[--color:#002d4b]">
+          <ion-button aria-label="Cerrar" (click)="closeStatsModal()" class="[--color:var(--color-navy)]">
             <ion-icon slot="icon-only" name="close-outline"></ion-icon>
           </ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
-    <ion-content class="[--background:#f8fafc] ion-padding">
-      <div class="flex flex-col gap-5 py-2">
+    <ion-content class="[--background:var(--color-canvas)] ion-padding">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5 py-2">
 
         <!-- Gráfico Ahorro -->
-        <ion-card class="m-0 rounded-2xl bg-white border border-[#e8e8e8] shadow-sm p-4 flex flex-col gap-2">
-          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">1. Evolución del Ahorro
+        <ion-card class="md:col-span-2 m-0 rounded-2xl bg-surface border border-line shadow-sm p-4 flex flex-col gap-2">
+          <span class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Evolución del Ahorro
             Personal</span>
           <div class="h-[140px] w-full relative">
             <canvas #savingsCanvas></canvas>
@@ -253,8 +258,8 @@
         </ion-card>
 
         <!-- Gráfico Categorías -->
-        <ion-card class="m-0 rounded-2xl bg-white border border-[#e8e8e8] shadow-sm p-4 flex flex-col gap-2">
-          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">2. Gastos por Categoría de
+        <ion-card class="m-0 rounded-2xl bg-surface border border-line shadow-sm p-4 flex flex-col gap-2">
+          <span class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Gastos por Categoría de
             Producto</span>
           <div class="h-[180px] w-full relative">
             <canvas #categoriesCanvas></canvas>
@@ -262,8 +267,8 @@
         </ion-card>
 
         <!-- Gráfico Estados -->
-        <ion-card class="m-0 rounded-2xl bg-white border border-[#e8e8e8] shadow-sm p-4 flex flex-col gap-2">
-          <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">3. Distribución de Estados
+        <ion-card class="m-0 rounded-2xl bg-surface border border-line shadow-sm p-4 flex flex-col gap-2">
+          <span class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block">Distribución de Estados
             de Pedido</span>
           <div class="h-[180px] w-full relative">
             <canvas #ordersStatusCanvas></canvas>

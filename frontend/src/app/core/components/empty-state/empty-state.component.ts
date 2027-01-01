@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { alertCircleOutline, refreshOutline } from 'ionicons/icons';
+import { alertCircleOutline, refreshOutline, storefrontOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-empty-state',
@@ -16,24 +16,24 @@ import { alertCircleOutline, refreshOutline } from 'ionicons/icons';
       <div
         class="w-14 h-14 rounded-full flex items-center justify-center"
         [ngClass]="
-          tone === 'error' ? 'bg-rose-50 text-[#dc2626]' : 'bg-slate-100 text-slate-600'
+          tone === 'error' ? 'bg-danger-soft text-danger' : 'bg-surface-muted text-ink-soft'
         "
       >
         <ion-icon [name]="icon" class="text-2xl"></ion-icon>
       </div>
       <div class="max-w-md">
-        <div class="font-bold text-[#002d4b] text-sm m-0">{{ title }}</div>
+        <div class="font-bold text-navy text-sm m-0">{{ title }}</div>
         @if (description) {
-          <p class="text-xs text-slate-600 m-0 mt-1 leading-relaxed">{{ description }}</p>
+          <p class="text-xs text-ink-soft m-0 mt-1 leading-relaxed">{{ description }}</p>
         }
       </div>
       @if (actionLabel) {
         <ion-button
           fill="outline"
           (click)="action.emit()"
-          class="[--color:#006b4d] [--border-color:#cbd5e1] [--border-radius:12px] font-bold text-xs min-h-[40px] m-0"
+          class="[--color:var(--color-brand)] [--border-color:var(--color-line-strong)] [--border-radius:12px] font-bold text-xs min-h-[40px] m-0"
         >
-          <ion-icon name="refresh-outline" slot="start" class="mr-1.5"></ion-icon>
+          <ion-icon [name]="actionIcon" slot="start" class="mr-1.5"></ion-icon>
           {{ actionLabel }}
         </ion-button>
       }
@@ -45,10 +45,11 @@ export class EmptyStateComponent {
   @Input({ required: true }) title = '';
   @Input() description = '';
   @Input() actionLabel = '';
+  @Input() actionIcon = 'refresh-outline';
   @Input() tone: 'neutral' | 'error' = 'neutral';
   @Output() action = new EventEmitter<void>();
 
   constructor() {
-    addIcons({ alertCircleOutline, refreshOutline });
+    addIcons({ alertCircleOutline, refreshOutline, storefrontOutline });
   }
 }

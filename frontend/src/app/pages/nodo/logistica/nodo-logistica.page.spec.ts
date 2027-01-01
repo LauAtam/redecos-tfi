@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { NavController } from '@ionic/angular/standalone';
 import { NodoLogisticaPage } from './nodo-logistica.page';
 import { AppFacadeService } from '../../../app-facade.service';
@@ -83,6 +83,24 @@ describe('NodoLogisticaPage', () => {
     expect(component.buyGroups()).toEqual(groups);
     expect(component.isLoading()).toBeFalse();
   }));
+
+  it('should open the tab requested through the ?tab query param', async () => {
+    await TestBed.inject(Router).navigate([], { queryParams: { tab: 'pickup' } });
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.activeTab()).toBe('pickup');
+  });
+
+  it('should fall back to shipping when the ?tab query param is unknown', async () => {
+    await TestBed.inject(Router).navigate([], { queryParams: { tab: 'hacked' } });
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.activeTab()).toBe('shipping');
+  });
 
   it('should skip fetchGroups when user has no default_node_id', fakeAsync(() => {
     currentUserSignal.set(null);

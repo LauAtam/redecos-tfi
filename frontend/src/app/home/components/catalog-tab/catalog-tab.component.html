@@ -1,22 +1,22 @@
 <!-- Barra de Búsqueda -->
 <div class="relative w-full mb-4">
-  <ion-icon name="search-outline" class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg"></ion-icon>
+  <ion-icon name="search-outline" class="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint text-lg"></ion-icon>
   <input type="text" (input)="onSearch($event)" [value]="searchQuery()"
-    class="w-full h-12 pl-10 pr-4 bg-white border border-slate-200 rounded-full text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
+    class="w-full h-12 pl-10 pr-4 bg-surface border border-line rounded-full text-xs focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all"
     placeholder="Buscar productos..." />
 </div>
 
 <!-- Filtros por Categorías Horizontales -->
-<div class="flex gap-1.5 overflow-x-auto pb-3 mb-4 -mx-4 px-4 scrollbar-none">
+<div class="flex gap-1.5 overflow-x-auto pb-3 mb-4 -mx-4 px-4 scrollbar-none" tabindex="0" role="group" aria-label="Categorías">
   <ion-chip
-    [class]="selectedCategory() === 'Todos' ? '[--background:#006b4d] [--color:#ffffff]' : '[--background:#f1f5f9] [--color:#475569]'"
+    [class]="selectedCategory() === 'Todos' ? '[--background:var(--color-brand)] [--color:var(--color-surface)]' : '[--background:var(--color-surface-muted)] [--color:var(--color-ink-soft)]'"
     (click)="selectCategory('Todos')"
     class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap">
     Todos
   </ion-chip>
   @for (cat of categories(); track cat.id) {
   <ion-chip
-    [class]="selectedCategory() === cat.id ? '[--background:#006b4d] [--color:#ffffff]' : '[--background:#f1f5f9] [--color:#475569]'"
+    [class]="selectedCategory() === cat.id ? '[--background:var(--color-brand)] [--color:var(--color-surface)]' : '[--background:var(--color-surface-muted)] [--color:var(--color-ink-soft)]'"
     (click)="selectCategory(cat.id)"
     class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap">
     {{ cat.name }}
@@ -24,20 +24,29 @@
   }
 </div>
 
-<!-- Spinner -->
+<!-- Skeleton de carga: mismas proporciones que la grilla real, sin salto de layout -->
 @if (isLoadingProducts) {
-<div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
-  <ion-spinner name="crescent" class="[--color:#006b4d] w-10 h-10"></ion-spinner>
+<div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3" role="status" aria-label="Cargando productos">
+  @for (n of [1, 2, 3, 4, 5, 6, 7, 8]; track n) {
+  <div class="bg-surface rounded-xl border border-line overflow-hidden motion-safe:animate-pulse" aria-hidden="true">
+    <div class="w-full aspect-[4/3] bg-surface-muted"></div>
+    <div class="p-2.5 flex flex-col gap-2">
+      <div class="h-3 w-4/5 rounded bg-surface-muted"></div>
+      <div class="h-3 w-2/5 rounded bg-surface-muted"></div>
+      <div class="h-4 w-1/2 rounded bg-surface-muted mt-1"></div>
+    </div>
+  </div>
+  }
 </div>
 }
 
 <!-- Errores -->
 @if (errorMessage) {
-<div class="text-center p-6 bg-red-50 border border-red-100 rounded-2xl my-3">
+<div class="text-center p-6 bg-danger-soft border border-danger-line rounded-2xl my-3">
   <ion-text color="danger">
     <p class="text-sm font-medium mb-3">{{ errorMessage }}</p>
   </ion-text>
-  <ion-button fill="outline" size="small" class="[--color:#dc2626] [--border-color:#fca5a5]"
+  <ion-button fill="outline" size="small" class="[--color:var(--color-danger)] [--border-color:var(--color-danger-line)]"
     (click)="loadProducts()">Reintentar</ion-button>
 </div>
 }
@@ -45,7 +54,7 @@
 <!-- Grilla de productos en 2 columnas -->
 @if (!isLoadingProducts && !errorMessage) {
 @if (filteredProducts.length === 0) {
-<div class="text-center py-12 text-slate-500 text-sm bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
+<div class="text-center py-12 text-ink-faint text-sm bg-surface rounded-2xl border border-line p-4 shadow-sm">
   <p>No se encontraron productos en esta categoría o búsqueda.</p>
 </div>
 }
@@ -54,25 +63,25 @@
 <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
   @for (product of filteredProducts; track product.id) {
   <div (click)="onProductClick(product)"
-    class="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col hover:border-[#006b4d] hover:shadow-md transition-all cursor-pointer">
+    class="bg-surface rounded-xl border border-line shadow-sm overflow-hidden flex flex-col hover:border-brand hover:shadow-md transition-all cursor-pointer">
 
     <!-- Imagen con badges de Stitch -->
     <div
-      class="relative w-full aspect-video bg-slate-50 border-b border-slate-100 overflow-hidden flex items-center justify-center p-2">
-      <img [src]="product.image_url || 'assets/placeholder-product.png'" referrerpolicy="no-referrer"
+      class="relative w-full aspect-[4/3] bg-canvas border-b border-line overflow-hidden flex items-center justify-center p-2">
+      <img [src]="product.image_url || 'assets/placeholder-product.svg'" referrerpolicy="no-referrer"
         [alt]="formatProductName(product.name)" class="max-w-full max-h-full object-contain"
         onerror="this.src='https://placehold.co/200x150?text=Prod'" />
 
       <!-- Badge de Grupo Activo en top-left -->
       @if (isGroupActive(product.id)) {
       <div
-        class="absolute top-2 left-2 bg-[#008767] text-white font-bold text-[9px] px-2 py-1 rounded-full shadow-sm flex items-center gap-1">
-        <ion-icon name="people-outline" class="text-[10px]"></ion-icon>
+        class="absolute top-2 left-2 bg-brand text-white font-bold text-[11px] px-2 py-1 rounded-full shadow-sm flex items-center gap-1">
+        <ion-icon name="people-outline" class="text-[11px]"></ion-icon>
         Faltan {{ getGroupForProduct(product.id)?.unitsLeft }} u.
       </div>
       } @else {
       <div
-        class="absolute top-2 left-2 bg-slate-200/90 text-slate-700 font-bold text-[9px] px-2 py-1 rounded-full shadow-sm border border-slate-300/30">
+        class="absolute top-2 left-2 bg-surface-muted/90 text-ink-soft font-bold text-[11px] px-2 py-1 rounded-full shadow-sm border border-line-strong/30">
         Sin grupo
       </div>
       }
@@ -80,7 +89,7 @@
       <!-- Badge de ahorro en bottom-right -->
       @if (product.retail_price && calculateSavings(product.price, product.retail_price) > 0) {
       <span
-        class="absolute bottom-1.5 right-1.5 bg-[#002d4b] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full shadow-sm">
+        class="absolute bottom-1.5 right-1.5 bg-navy text-white text-[11px] font-bold px-1.5 py-0.5 rounded-full shadow-sm">
         -{{ calculateSavings(product.price, product.retail_price) }}%
       </span>
       }
@@ -89,16 +98,23 @@
     <!-- Detalles del Producto -->
     <div class="p-2.5 flex flex-col gap-1.5 justify-between flex-1">
       <!-- Título del producto (div neutro para evitar estilos intrusivos de Ionic) -->
-      <div class="text-[11px] font-bold text-[#002d4b] leading-tight line-clamp-2 min-h-[2rem]">
+      <div class="text-xs md:text-sm font-bold text-navy leading-tight line-clamp-2 min-h-[2rem] md:min-h-[2.5rem]">
         {{ formatProductName(product.name) }}
       </div>
 
       <!-- Precio y unidades por bulto debajo -->
       <div class="flex flex-col gap-0.5 mt-0.5">
-        <span class="text-xs font-black text-[#006b4d]">
-          {{ product.price | currency:'ARS':'symbol-narrow':'1.2-2' }}
+        <span class="flex items-baseline flex-wrap gap-x-1.5">
+          <span class="text-sm md:text-base font-black text-brand">
+            {{ product.price | currency:'ARS':'symbol-narrow':'1.2-2' }}
+          </span>
+          @if (product.retail_price && calculateSavings(product.price, product.retail_price) > 0) {
+          <s class="text-[11px] text-ink-faint font-semibold" aria-label="Precio de góndola">
+            {{ product.retail_price | currency:'ARS':'symbol-narrow':'1.0-0' }}
+          </s>
+          }
         </span>
-        <span class="text-[9px] text-[#64748b] font-bold uppercase tracking-wider">
+        <span class="text-[11px] text-ink-faint font-bold uppercase tracking-wider">
           Bulto: {{ product.bulk_size }} unidades
         </span>
       </div>

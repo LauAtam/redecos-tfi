@@ -96,6 +96,7 @@ export class NodoFormComponent implements OnInit, OnDestroy {
 
     this.marker = L.marker([defaultLat, defaultLng], {
       icon: REDECO_MARKER_ICON,
+      title: 'Ubicación del nodo',
       draggable: true,
     }).addTo(this.map);
 

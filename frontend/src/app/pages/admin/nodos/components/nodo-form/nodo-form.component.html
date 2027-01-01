@@ -5,13 +5,13 @@
       <div #mapContainerRef id="map" class="map-container"></div>
       @if (isGeocoding) {
       <div
-        class="absolute top-3 right-3 z-[400] bg-white border border-slate-200 rounded-full px-3 py-1 flex items-center gap-1.5 text-xs font-semibold text-[#002d4b]">
-        <ion-spinner name="crescent" class="w-3.5 h-3.5 text-[#006b4d]"></ion-spinner>
+        class="absolute top-3 right-3 z-[400] bg-surface border border-line rounded-full px-3 py-1 flex items-center gap-1.5 text-xs font-semibold text-navy">
+        <ion-spinner name="crescent" class="w-3.5 h-3.5 text-brand"></ion-spinner>
         Ubicando...
       </div>
       }
     </div>
-    <p class="text-xs text-slate-600 m-0 -mt-2">
+    <p class="text-xs text-ink-soft m-0 -mt-2">
       Escribí una dirección o mové el pin en el mapa para fijar las coordenadas.
     </p>
 
@@ -49,12 +49,12 @@
     </ion-input>
 
     <div class="flex justify-end items-center gap-3 mt-2">
-      <ion-button fill="clear" class="[--color:#475569] font-semibold normal-case" (click)="onCancel()"
+      <ion-button fill="clear" class="[--color:var(--color-ink-soft)] font-semibold normal-case" (click)="onCancel()"
         [disabled]="isSaving">
         Cancelar
       </ion-button>
       <ion-button type="submit" [disabled]="isSaving"
-        class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff] [--border-radius:12px] min-h-[44px] px-4 font-bold normal-case m-0">
+        class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] [--border-radius:12px] min-h-[44px] px-4 font-bold normal-case m-0">
         @if (!isSaving && !isEditing) {
         <ion-icon slot="start" name="add-outline"></ion-icon>
         }

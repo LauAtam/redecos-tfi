@@ -3,7 +3,6 @@ import { CurrencyPipe } from '@angular/common';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import {
-  IonSpinner,
   IonText,
   IonButton,
   IonIcon,
@@ -39,7 +38,6 @@ import { ProductModalComponent } from '../../../core/components/product-modal/pr
     RouterModule,
     FormsModule,
     CurrencyPipe,
-    IonSpinner,
     IonText,
     IonButton,
     IonIcon,

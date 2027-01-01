@@ -3,7 +3,7 @@
 </ion-header>
 
 <ion-content class="[--background:var(--color-surface)] ion-padding">
-  <div class="max-w-[450px] mx-auto bg-white">
+  <div class="max-w-[450px] mx-auto bg-surface">
 
     <!-- Logo Redeco -->
     <div class="w-full mb-6 mt-2 md:mb-10 md:mt-4 flex justify-center items-center">
@@ -18,7 +18,7 @@
       <div class="mb-5">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Nombre</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['firstName'].touched && f['firstName'].invalid">
           <ion-icon name="person-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
           <ion-input formControlName="firstName" placeholder="Ingresá tu nombre" type="text"
@@ -41,7 +41,7 @@
       <div class="mb-5">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Apellido</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['lastName'].touched && f['lastName'].invalid">
           <ion-icon name="id-card-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
           <ion-input formControlName="lastName" placeholder="Ingresá tu apellido" type="text"
@@ -64,7 +64,7 @@
       <div class="mb-5">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Correo electrónico</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['email'].touched && f['email'].invalid">
           <ion-icon name="mail-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
           <ion-input formControlName="email" placeholder="ejemplo@correo.com" type="email"
@@ -87,14 +87,14 @@
       <div class="mb-5">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Contraseña</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['password'].touched && f['password'].invalid">
           <ion-icon name="lock-closed-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
           <ion-input formControlName="password" placeholder="Mínimo 8 caracteres"
             [type]="showPassword ? 'text' : 'password'"
             class="[--padding-start:0] [--color:var(--color-ink)] text-[1rem] [--placeholder-color:var(--color-ink-faint)] [--placeholder-opacity:1] font-medium w-full">
           </ion-input>
-          <ion-button fill="clear" (click)="togglePassword()"
+          <ion-button fill="clear" (click)="togglePassword()" [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
             class="[--padding-start:8px] [--padding-end:8px] m-0 h-8 [--color:var(--color-ink-soft)]">
             <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'" class="m-0 text-[1.2rem]"></ion-icon>
           </ion-button>
@@ -115,14 +115,14 @@
       <div class="mb-5">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Repetir Contraseña</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['confirmPassword'].touched && f['confirmPassword'].invalid">
           <ion-icon name="lock-closed-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
           <ion-input formControlName="confirmPassword" placeholder="Confirmá tu contraseña"
             [type]="showConfirmPassword ? 'text' : 'password'"
             class="[--padding-start:0] [--color:var(--color-ink)] text-[1rem] [--placeholder-color:var(--color-ink-faint)] [--placeholder-opacity:1] font-medium w-full">
           </ion-input>
-          <ion-button fill="clear" (click)="toggleConfirmPassword()"
+          <ion-button fill="clear" (click)="toggleConfirmPassword()" [attr.aria-label]="showConfirmPassword ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña'"
             class="[--padding-start:8px] [--padding-end:8px] m-0 h-8 [--color:var(--color-ink-soft)]">
             <ion-icon [name]="showConfirmPassword ? 'eye-off-outline' : 'eye-outline'"
               class="m-0 text-[1.2rem]"></ion-icon>
@@ -161,9 +161,9 @@
 
       <!-- Footer Link -->
       <div class="mt-8 mb-6 ion-text-center">
-        <p class="text-[0.8rem] text-slate-500 mb-4 leading-tight px-4">
+        <p class="text-[0.8rem] text-ink-faint mb-4 leading-tight px-4">
           Al registrarte, aceptás nuestros <a routerLink="/terminos-condiciones"
-            class="text-brand hover:underline">Términos y condiciones</a>.
+            class="text-brand underline">Términos y condiciones</a>.
         </p>
         <p class="text-ink-soft text-[1rem]">¿Ya tenés cuenta? <a routerLink="/login"
             class="text-brand underline font-bold cursor-pointer">Iniciá sesión</a></p>
@@ -186,7 +186,7 @@
         <div class="mb-5">
           <label class="block text-[0.9rem] font-semibold text-ink mb-2">Código de verificación (OTP)</label>
           <div
-            class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+            class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
             [class.border-danger]="otpF['token'].touched && otpF['token'].invalid">
             <ion-icon name="lock-closed-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
             <ion-input formControlName="token" placeholder="000000" type="text" inputmode="numeric"

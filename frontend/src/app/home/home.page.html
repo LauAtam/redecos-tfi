@@ -1,10 +1,24 @@
 <ion-header class="ion-no-border">
   <app-header title="Redeco" [showLogout]="false" (logout)="logout()">
 </app-header>
+  <!-- Desktop: primary navigation lives under the header; phones keep the bottom bar. -->
+  <nav class="ds-top-nav" aria-label="Secciones">
+    @for (item of navItems; track item.tab) {
+    <button type="button" class="ds-top-nav__item" (click)="setTab(item.tab)"
+      [attr.aria-current]="currentTab() === item.tab ? 'page' : null">
+      <ion-icon [name]="item.icon"></ion-icon>
+      <span>{{ item.label }}</span>
+    </button>
+    }
+  </nav>
 </ion-header>
 
-<ion-content class="[--background:#f8fafc] ion-padding">
+<ion-content class="[--background:var(--color-canvas)] ion-padding">
   <div class="max-w-5xl mx-auto py-3 px-2 md:px-4">
+
+    @if (currentTab() !== 'config') {
+    <app-pickup-banner />
+    }
 
     <!-- PESTAÑA 1: GRUPOS DE COMPRA ACTIVOS -->
     @if (currentTab() === 'groups') {
@@ -32,28 +46,28 @@
 </ion-content>
 
 <!-- Navegación Inferior (Footer Fijo) -->
-<ion-footer class="ion-no-border bg-white border-t border-slate-100 shrink-0">
+<ion-footer class="ds-mobile-only ion-no-border bg-surface border-t border-line shrink-0">
   <div class="flex justify-around items-center py-2">
     <!-- Pestaña: Productos -->
-    <button (click)="setTab('products')" [class.text-[#006b4d]]="currentTab() === 'products'"
-      [class.text-slate-400]="currentTab() !== 'products'"
-      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[10px] font-bold py-1 flex-1 transition-all">
+    <button (click)="setTab('products')" [class.text-brand]="currentTab() === 'products'"
+      [class.text-ink-faint]="currentTab() !== 'products'"
+      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[11px] font-bold py-1 flex-1 transition-all">
       <ion-icon name="storefront-outline" class="text-lg"></ion-icon>
       <span>Productos</span>
     </button>
 
     <!-- Pestaña: Grupos -->
-    <button (click)="setTab('groups')" [class.text-[#006b4d]]="currentTab() === 'groups'"
-      [class.text-slate-400]="currentTab() !== 'groups'"
-      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[10px] font-bold py-1 flex-1 transition-all">
+    <button (click)="setTab('groups')" [class.text-brand]="currentTab() === 'groups'"
+      [class.text-ink-faint]="currentTab() !== 'groups'"
+      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[11px] font-bold py-1 flex-1 transition-all">
       <ion-icon name="people-outline" class="text-lg"></ion-icon>
       <span>Grupos</span>
     </button>
 
     <!-- Pestaña: Configuración -->
-    <button (click)="setTab('config')" [class.text-[#006b4d]]="currentTab() === 'config'"
-      [class.text-slate-400]="currentTab() !== 'config'"
-      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[10px] font-bold py-1 flex-1 transition-all">
+    <button (click)="setTab('config')" [class.text-brand]="currentTab() === 'config'"
+      [class.text-ink-faint]="currentTab() !== 'config'"
+      class="flex flex-col items-center gap-1 bg-transparent border-0 outline-none text-[11px] font-bold py-1 flex-1 transition-all">
       <ion-icon name="person-outline" class="text-lg"></ion-icon>
       <span>Mi Cuenta</span>
     </button>

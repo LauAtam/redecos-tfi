@@ -1,11 +1,14 @@
-<div role="button" tabindex="0" (click)="onCardClick()" (keydown.enter)="onCardClick()"
-  (keydown.space)="$event.preventDefault(); onCardClick()"
-  class="redeco-card p-4 flex flex-col gap-3 transition-colors hover:border-slate-300 active:bg-slate-50 cursor-pointer">
+<div class="redeco-card p-4 flex flex-col gap-3 transition-colors hover:border-line-strong">
+
+  <!-- Zona principal: abre el detalle (las acciones quedan fuera para no anidar controles) -->
+  <div role="button" tabindex="0" (click)="onCardClick()" (keydown.enter)="onCardClick()"
+    (keydown.space)="$event.preventDefault(); onCardClick()"
+    class="flex flex-col gap-3 cursor-pointer rounded-lg active:bg-canvas">
 
   <!-- Encabezado de la Tarjeta -->
   <div class="flex justify-between items-center gap-2 w-full">
-    <span class="text-xs font-semibold text-slate-600 uppercase tracking-wide tabular-nums">
-      Bulto #{{ group.id.substring(0, 8) }}
+    <span class="text-xs font-semibold text-ink-soft uppercase tracking-wide" [attr.title]="'Ref. ' + group.id.substring(0, 8)">
+      Bulto
     </span>
 
     <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0"
@@ -15,28 +18,30 @@
   </div>
 
   <!-- Nombre del Producto -->
-  <div class="text-sm font-bold text-[#002d4b] leading-snug m-0 w-full">
+  <div class="text-sm font-bold text-navy leading-snug m-0 w-full">
     {{ formatProductName(group.product?.name) }}
   </div>
 
   <!-- Barra de Progreso y Cantidad (En OPEN y COMPLETED, previo al pedido al mayorista) -->
   @if (group.status === 'OPEN' || group.status === 'COMPLETED') {
-  <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col gap-2">
-    <div class="flex justify-between items-center text-xs font-semibold text-[#002d4b] gap-2">
-      <span class="flex items-center gap-1.5 text-slate-600">
+  <div class="bg-canvas border border-line rounded-xl p-3 flex flex-col gap-2">
+    <div class="flex justify-between items-center text-xs font-semibold text-navy gap-2">
+      <span class="flex items-center gap-1.5 text-ink-soft">
         <ion-icon name="people-outline"></ion-icon>
         Agrupadas
       </span>
       <span class="font-bold tabular-nums">{{ group.unitsBought }} / {{ group.targetSize }} Unidades</span>
     </div>
 
-    <div class="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-      <div class="bg-[#006b4d] h-full rounded-full transition-all duration-200"
+    <div class="w-full bg-line h-2 rounded-full overflow-hidden">
+      <div class="bg-brand h-full rounded-full transition-all duration-200"
         [style.width.%]="progressPercent">
       </div>
     </div>
   </div>
   }
+
+  </div>
 
   <!-- Botones de Acción Logísticos -->
   @if (actions.length > 0) {

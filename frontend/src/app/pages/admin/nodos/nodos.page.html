@@ -5,7 +5,7 @@
   </app-header>
 </ion-header>
 
-<ion-content class="[--background:#f8fafc]">
+<ion-content class="[--background:var(--color-canvas)]">
   <div class="max-w-7xl mx-auto py-4 px-3 md:px-6 pb-24">
 
     @if (!showForm) {
@@ -20,12 +20,12 @@
       <div class="lg:col-span-5 lg:order-1 flex flex-col gap-3">
         <ion-searchbar placeholder="Buscar por nombre, dirección o encargado..." [value]="searchQuery"
           (ionInput)="onSearchChange($event)"
-          class="[--background:#ffffff] [--placeholder-color:#64748b] [--icon-color:#64748b] [--border-radius:12px] p-0 text-sm border border-slate-200 rounded-xl">
+          class="[--background:var(--color-surface)] [--placeholder-color:var(--color-ink-faint)] [--icon-color:var(--color-ink-faint)] [--border-radius:12px] p-0 text-sm border border-line rounded-xl">
         </ion-searchbar>
 
         @if (isLoading) {
         <div class="flex justify-center py-12">
-          <ion-spinner name="crescent" class="text-[#006b4d]"></ion-spinner>
+          <ion-spinner name="crescent" class="text-brand"></ion-spinner>
         </div>
         } @else if (loadError) {
         <app-empty-state
@@ -45,40 +45,37 @@
         } @else {
         <div class="flex flex-col gap-2.5">
           @for (nodo of filteredNodos; track nodo.id) {
-          <ion-card
-            class="m-0 redeco-card overflow-hidden transition-colors hover:border-[#006b4d]/40"
-            button="true" (click)="openDetailModal(nodo)">
-            <ion-item lines="none"
-              class="[--background:transparent] [--padding-start:16px] [--padding-end:12px] [--inner-padding-end:0] py-2.5">
-              <div slot="start"
-                class="flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 text-[#002d4b] mr-3 shrink-0">
+          <div class="m-0 redeco-card overflow-hidden transition-colors hover:border-brand/40 flex items-center pr-3">
+            <button type="button" (click)="openDetailModal(nodo)"
+              class="flex-1 min-w-0 flex items-center gap-3 text-left bg-transparent border-0 py-3 pl-4 pr-2 cursor-pointer">
+              <span class="flex items-center justify-center w-11 h-11 rounded-xl bg-surface-muted text-navy shrink-0">
                 <ion-icon name="business-outline" class="text-xl"></ion-icon>
-              </div>
-              <ion-label class="m-0">
-                <h2 class="m-0 mb-0.5 text-sm font-bold text-[#002d4b]">{{ nodo.name }}</h2>
-                <p class="m-0 text-slate-600 text-xs leading-snug">{{ nodo.address }}</p>
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-600">
+              </span>
+              <span class="min-w-0 block">
+                <span class="block m-0 mb-0.5 text-sm font-bold text-navy">{{ nodo.name }}</span>
+                <span class="block m-0 text-ink-soft text-xs leading-snug">{{ nodo.address }}</span>
+                <span class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-ink-soft">
                   <span>Resp.: {{ nodo.manager_name }}</span>
-                  <span class="inline-flex items-center gap-1 font-semibold text-[#002d4b]">
+                  <span class="inline-flex items-center gap-1 font-semibold text-navy">
                     <ion-icon name="people-outline"></ion-icon>
                     {{ nodo.participants_count ?? 0 }} vecinos
                   </span>
                   @if (userLatitude !== null && userLongitude !== null && hasValidCoords(nodo)) {
-                  <span class="font-bold text-[#006b4d]">
+                  <span class="font-bold text-brand">
                     A {{ getDistanceFormatted(nodo.latitude, nodo.longitude) }}
                   </span>
                   }
-                </div>
-              </ion-label>
-              @if (hasValidCoords(nodo)) {
-              <ion-button slot="end" fill="clear" (click)="focusOnNode(nodo, $event)"
-                [attr.aria-label]="'Ubicar ' + nodo.name + ' en el mapa'"
-                class="[--color:#006b4d] min-w-[40px] min-h-[40px] m-0">
-                <ion-icon name="locate-outline" slot="icon-only"></ion-icon>
-              </ion-button>
-              }
-            </ion-item>
-          </ion-card>
+                </span>
+              </span>
+            </button>
+            @if (hasValidCoords(nodo)) {
+            <ion-button fill="clear" (click)="focusOnNode(nodo, $event)"
+              [attr.aria-label]="'Ubicar ' + nodo.name + ' en el mapa'"
+              class="[--color:var(--color-brand)] min-w-[44px] min-h-[44px] m-0 shrink-0">
+              <ion-icon name="locate-outline" slot="icon-only"></ion-icon>
+            </ion-button>
+            }
+          </div>
           }
         </div>
         }
@@ -99,7 +96,7 @@
   @if (!showForm) {
   <ion-fab slot="fixed" vertical="bottom" horizontal="end" class="ion-margin-bottom ion-margin-end">
     <ion-fab-button (click)="toggleForm(true)" aria-label="Agregar nuevo nodo"
-      class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff]">
+      class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)]">
       <ion-icon name="add-outline"></ion-icon>
     </ion-fab-button>
   </ion-fab>

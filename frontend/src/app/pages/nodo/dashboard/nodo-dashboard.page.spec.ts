@@ -107,6 +107,17 @@ describe('NodoDashboardPage', () => {
     expect(component.errorMessage).toBe('Error al consultar nodo');
   }));
 
+  it('should open the matching logistics tab from the order counters', fakeAsync(() => {
+    fixture.detectChanges();
+    tick();
+
+    component.verLogistica('shipping');
+    expect(router.navigate).toHaveBeenCalledWith(['/nodo/logistica'], { queryParams: { tab: 'shipping' } });
+
+    component.verLogistica('pickup');
+    expect(router.navigate).toHaveBeenCalledWith(['/nodo/logistica'], { queryParams: { tab: 'pickup' } });
+  }));
+
   it('should navigate to requested route and logout to /login', fakeAsync(() => {
     fixture.detectChanges();
     tick();

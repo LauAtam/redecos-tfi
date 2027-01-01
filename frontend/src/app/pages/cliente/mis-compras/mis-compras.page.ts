@@ -6,7 +6,6 @@ import {
   IonButton,
   IonCard,
   IonCardContent,
-  IonSpinner,
   IonText,
   IonIcon,
   IonModal,
@@ -32,6 +31,7 @@ import {
   helpCircleOutline,
   giftOutline
 } from 'ionicons/icons';
+import { countReadyForPickup } from '../../../core/utils/order-pickup.util';
 import { AppFacadeService } from '../../../app-facade.service';
 import { GroupOrder } from '../../../core/models/auth.models';
 import { HeaderComponent } from '../../../core/components/header/header.component';
@@ -64,7 +64,6 @@ export interface GroupOrderWithUi extends GroupOrder {
     IonButton,
     IonCard,
     IonCardContent,
-    IonSpinner,
     IonText,
     IonIcon,
     IonModal,
@@ -87,9 +86,11 @@ export class MisComprasPage implements OnInit {
 
   selectedSegment = signal<'active' | 'history'>('active');
 
-  hasOrdersReadyForPickup = computed(() => {
-    return this.orders().some(order => order.status === 'CONFIRMED' && order.group?.status === 'READY_FOR_PICKUP');
+  readyForPickupCount = computed(() => {
+    return countReadyForPickup(this.orders());
   });
+
+  hasOrdersReadyForPickup = computed(() => this.readyForPickupCount() > 0);
 
   qrPayload = computed(() => {
     const session = this.withdrawalSession();
@@ -178,7 +179,7 @@ export class MisComprasPage implements OnInit {
     if (groupStatus === 'FINALIZED' || status === 'FINALIZED') {
       return {
         label: 'Entregada',
-        colorClass: 'bg-slate-100 text-slate-600 border-slate-200',
+        colorClass: 'bg-surface-muted text-ink-soft border-line',
         icon: 'checkmark-circle-outline',
         popoverTitle: 'Compra entregada',
         popoverText: 'Ya retiraste este pedido en tu Nodo de distribución. ¡Gracias por comprar en comunidad!'
@@ -188,7 +189,7 @@ export class MisComprasPage implements OnInit {
     if (groupStatus === 'READY_FOR_PICKUP') {
       return {
         label: 'Listo para retirar',
-        colorClass: 'bg-[#006b4d]/10 text-[#006b4d] border-[#006b4d]/20',
+        colorClass: 'bg-brand/10 text-brand border-brand/20',
         icon: 'gift-outline',
         popoverTitle: 'Listo para retirar',
         popoverText: `Tu pedido ya está disponible en el Nodo ${nodeName}. Presentá tu código QR de retiro al coordinador para recibir tus productos.`
@@ -198,7 +199,7 @@ export class MisComprasPage implements OnInit {
     if (status === 'CANCELLED') {
       return {
         label: 'Cancelada',
-        colorClass: 'bg-rose-100 text-rose-800 border-rose-200',
+        colorClass: 'bg-danger-soft text-danger-deep border-danger-line',
         icon: 'close-circle-outline',
         popoverTitle: 'Compra anulada',
         popoverText: 'El grupo no alcanzó el mínimo o fue cancelado. Tu dinero ya fue liberado.'
@@ -208,7 +209,7 @@ export class MisComprasPage implements OnInit {
     if (status === 'CONFIRMED') {
       return {
         label: 'Confirmada',
-        colorClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        colorClass: 'bg-brand-soft text-brand-deep border-brand/20',
         icon: 'checkmark-circle-outline',
         popoverTitle: 'Compra confirmada',
         popoverText: `El grupo se consolidó con éxito. El dinero fue cobrado y el pedido está en preparación o en camino al Nodo ${nodeName}.`
@@ -218,7 +219,7 @@ export class MisComprasPage implements OnInit {
     if (status === 'PAYMENT_HELD') {
       return {
         label: 'Pago Retenido',
-        colorClass: 'bg-amber-100 text-amber-800 border-amber-200',
+        colorClass: 'bg-amber-50 text-warning border-amber-200',
         icon: 'time-outline',
         popoverTitle: 'Pre-autorización activa',
         popoverText: 'El dinero está retenido en tu tarjeta. Solo se cobrará si el grupo se consolida hoy. Si no, se libera automáticamente.'
@@ -227,7 +228,7 @@ export class MisComprasPage implements OnInit {
 
     return {
       label: 'Pendiente',
-      colorClass: 'bg-blue-100 text-blue-800 border-blue-200',
+      colorClass: 'bg-navy/5 text-navy border-navy/15',
       icon: 'time-outline',
       popoverTitle: 'Pago pendiente',
       popoverText: 'Estamos esperando la confirmación de pago de Mercado Pago.'

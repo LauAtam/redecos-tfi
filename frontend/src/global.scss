@@ -46,6 +46,7 @@
 	--color-surface: #ffffff;
 	--color-surface-muted: #f1f5f9;
 	--color-line: #e2e8f0;
+	--color-line-strong: #cbd5e1;
 	--color-ink: #0f172a;
 	--color-ink-soft: #475569;
 	--color-ink-faint: #64748b;
@@ -53,6 +54,7 @@
 	/* Estado */
 	--color-warning: #b45309;
 	--color-danger: #dc2626;
+	--color-danger-deep: #b91c1c;
 	--color-danger-soft: #fef2f2;
 	--color-danger-line: #fca5a5;
 
@@ -118,3 +120,126 @@ body {
 }
 
 
+
+/* ── Shared shell & control rules (see DESIGN.md) ─────────────────────────── */
+
+/* Bottom navigation: full width on phones, a compact centered dock on wider screens. */
+@media (min-width: 768px) {
+  ion-footer.ds-bottom-nav {
+    width: 100%;
+    max-width: 28rem;
+    margin-inline: auto;
+    border: 1px solid var(--color-line);
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+    overflow: hidden;
+  }
+}
+
+/* Icons placed inside buttons without slot="start" must not touch the label. */
+ion-button > ion-icon:not([slot]) {
+  margin-inline-end: 0.375rem;
+}
+
+/* Ionic's normalize is unlayered and beats Tailwind's layered utilities on headings,
+   so headings get their weight and rhythm here instead of per-template. */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  margin-block: 0;
+}
+
+/* Ionic sets `ion-label h1-h3` to normal weight with higher specificity. */
+/* Its scoped selector (class + element) outranks ours, hence !important. */
+ion-label h1, ion-label h2, ion-label h3 {
+  font-weight: 700 !important;
+}
+
+ion-button > ion-icon[slot="start"] {
+  margin-inline-end: 0.375rem;
+}
+ion-button > ion-icon[slot="end"] {
+  margin-inline-start: 0.375rem;
+}
+
+/* Map zoom controls: comfortable touch target. */
+.leaflet-touch .leaflet-bar a {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+}
+
+/* Primary navigation: top bar from md up, bottom bar on phones. */
+.ds-top-nav {
+  display: none;
+  justify-content: center;
+  gap: 0.25rem;
+  padding-inline: 1rem;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-line);
+}
+.ds-top-nav__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--color-ink-faint);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 150ms;
+
+  &:hover { color: var(--color-navy); }
+  &[aria-current='page'] {
+    color: var(--color-brand);
+    border-bottom-color: var(--color-brand);
+  }
+  ion-icon { font-size: 1.125rem; }
+}
+@media (min-width: 768px) {
+  .ds-top-nav { display: flex; }
+  .ds-mobile-only { display: none !important; }
+}
+
+/* Purchase dialog: wider on desktop so product and checkout sit side by side. */
+@media (min-width: 768px) {
+  ion-modal.product-modal {
+    --width: 780px;
+    --height: min(680px, 92vh);
+  }
+}
+
+/* Withdrawal credential: wide enough for PIN + QR beside the pickup details. */
+@media (min-width: 768px) {
+  ion-modal.withdrawal-modal {
+    --width: 760px;
+  }
+}
+
+/* New-card dialog: card preview beside the fields on desktop. */
+@media (min-width: 768px) {
+  ion-modal.card-modal {
+    --width: 760px;
+    --height: min(560px, 92vh);
+  }
+}
+
+/* Outlined Ionic fields (admin/nodo forms) share the app's 12px radius and WCAG-compliant border. */
+ion-input[fill="outline"],
+ion-textarea[fill="outline"],
+ion-select[fill="outline"] {
+  /* Ionic sets both on the host with a scoped selector that outranks ours. */
+  --border-radius: 12px !important;
+  --border-color: var(--color-ink-faint) !important;
+}
+
+/* Customer stats: savings curve on top, the two breakdowns side by side. */
+@media (min-width: 768px) {
+  ion-modal.stats-modal {
+    --width: 860px;
+    --height: min(640px, 92vh);
+  }
+}

@@ -1,5 +1,5 @@
 <ion-content class="[--background:var(--color-surface)] ion-padding">
-  <div class="max-w-[450px] mx-auto bg-white">
+  <div class="max-w-[450px] mx-auto bg-surface md:min-h-[calc(100vh-4rem)] md:flex md:flex-col md:justify-center">
 
     <!-- Logo Redeco -->
     <div class="w-full mb-6 mt-2 md:mb-10 md:mt-4 flex justify-center items-center">
@@ -12,10 +12,10 @@
       <div class="mb-6">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Correo electrónico</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['email'].touched && f['email'].invalid">
           <ion-icon name="mail-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
-          <ion-input formControlName="email" placeholder="ejemplo@correo.com" type="email"
+          <ion-input formControlName="email" aria-label="Correo electrónico" placeholder="ejemplo@correo.com" type="email"
             class="[--padding-start:0] [--color:var(--color-ink)] text-[1rem] [--placeholder-color:var(--color-ink-faint)] [--placeholder-opacity:1] font-medium w-full">
           </ion-input>
         </div>
@@ -35,13 +35,13 @@
       <div class="mb-6">
         <label class="block text-[0.9rem] font-semibold text-ink mb-2">Contraseña</label>
         <div
-          class="flex items-center bg-white border border-line rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
+          class="flex items-center bg-surface border border-ink-faint rounded-2xl px-4 h-14 transition-all duration-200 focus-within:border-brand"
           [class.border-danger]="f['password'].touched && f['password'].invalid">
           <ion-icon name="lock-closed-outline" class="text-[1.4rem] text-ink-soft mr-3"></ion-icon>
-          <ion-input formControlName="password" placeholder="Tu contraseña" [type]="showPassword ? 'text' : 'password'"
+          <ion-input formControlName="password" aria-label="Contraseña" placeholder="Tu contraseña" [type]="showPassword ? 'text' : 'password'"
             class="[--padding-start:0] [--color:var(--color-ink)] text-[1rem] [--placeholder-color:var(--color-ink-faint)] [--placeholder-opacity:1] font-medium w-full">
           </ion-input>
-          <ion-button fill="clear" (click)="togglePassword()"
+          <ion-button fill="clear" (click)="togglePassword()" [attr.aria-label]="showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
             class="[--padding-start:8px] [--padding-end:8px] m-0 h-8 [--color:var(--color-ink-soft)]">
             <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'" class="m-0 text-[1.2rem]"></ion-icon>
           </ion-button>
@@ -80,10 +80,10 @@
     <div class="mt-8 mb-6 ion-text-center">
       <p class="text-ink-soft text-[1rem]">¿No tenés cuenta? <a routerLink="/register"
           class="text-brand underline font-bold cursor-pointer">Registrate acá</a></p>
-      <div class="flex justify-center gap-4 text-sm text-brand mt-6">
-        <a routerLink="/terminos-condiciones" class="hover:underline">Términos y condiciones</a>
-        <span>|</span>
-        <a routerLink="/faq" class="hover:underline">Ayuda (FAQ)</a>
+      <div class="flex justify-center items-center gap-4 text-sm text-brand mt-6">
+        <a routerLink="/terminos-condiciones" class="hover:underline inline-block py-3">Términos y condiciones</a>
+        <span class="text-line-strong" aria-hidden="true">|</span>
+        <a routerLink="/faq" class="hover:underline inline-block py-3">Ayuda (FAQ)</a>
       </div>
     </div>
 

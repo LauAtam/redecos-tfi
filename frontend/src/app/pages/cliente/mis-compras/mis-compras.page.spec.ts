@@ -69,6 +69,16 @@ describe('MisComprasPage', () => {
     component = fixture.componentInstance;
   });
 
+  it('should render an accessible skeleton while orders load', () => {
+    mockFacade.getMyOrders.and.returnValue(new Promise(() => {}));
+    fixture.detectChanges();
+
+    const status = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]');
+    expect(component.isLoading).toBeTrue();
+    expect(status?.getAttribute('aria-label')).toBe('Cargando tus compras');
+    expect(status?.children.length).toBe(4);
+  });
+
   it('should load orders on init and map uiState for each order', fakeAsync(() => {
     mockFacade.getMyOrders.and.resolveTo({
       data: [
@@ -91,6 +101,7 @@ describe('MisComprasPage', () => {
     expect(component.orders()[0].uiState.label).toBe('Pago Retenido');
     expect(component.orders()[1].uiState.label).toBe('Listo para retirar');
     expect(component.hasOrdersReadyForPickup()).toBeTrue();
+    expect(component.readyForPickupCount()).toBe(1);
   }));
 
   it('should handle getMyOrders error with message and fallback message', fakeAsync(() => {
@@ -142,6 +153,7 @@ describe('MisComprasPage', () => {
     tick();
 
     expect(component.hasOrdersReadyForPickup()).toBeFalse();
+    expect(component.readyForPickupCount()).toBe(0);
     expect(component.filteredOrders().map((o) => o.id)).toEqual(['held', 'confirmed-open']);
 
     component.onSegmentChanged({ detail: { value: 'history' } });

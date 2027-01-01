@@ -18,6 +18,7 @@ import { Nodo } from '../core/models/auth.models';
 import { HeaderComponent } from '../core/components/header/header.component';
 import { CatalogTabComponent } from './components/catalog-tab/catalog-tab.component';
 import { GroupsTabComponent } from './components/groups-tab/groups-tab.component';
+import { PickupBannerComponent } from '../core/components/pickup-banner/pickup-banner.component';
 import { AccountTabComponent } from './components/account-tab/account-tab.component';
 
 @Component({
@@ -30,6 +31,7 @@ import { AccountTabComponent } from './components/account-tab/account-tab.compon
     HeaderComponent,
     CatalogTabComponent,
     GroupsTabComponent,
+    PickupBannerComponent,
     AccountTabComponent,
     IonContent,
     IonIcon,
@@ -39,6 +41,11 @@ import { AccountTabComponent } from './components/account-tab/account-tab.compon
 })
 export class HomePage implements OnInit, OnDestroy {
   currentTab = signal<'groups' | 'products' | 'config'>('products');
+  readonly navItems: ReadonlyArray<{ tab: 'products' | 'groups' | 'config'; label: string; icon: string }> = [
+    { tab: 'products', label: 'Productos', icon: 'storefront-outline' },
+    { tab: 'groups', label: 'Grupos', icon: 'people-outline' },
+    { tab: 'config', label: 'Mi Cuenta', icon: 'person-outline' },
+  ];
   activeNode: Nodo | null = null;
   isLoadingNode = false;
   userName = '';

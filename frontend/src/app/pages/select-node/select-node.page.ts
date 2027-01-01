@@ -227,7 +227,7 @@ export class SelectNodePage implements OnInit, OnDestroy {
       this.customMarkerIcon = L.divIcon({
         html: `
           <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M16 0C7.16 0 0 7.16 0 16C0 28 16 42 16 42C16 42 32 28 32 16C32 7.16 24.84 0 16 0ZM16 22C12.68 22 10 19.32 10 16C10 12.68 12.68 10 16 10C19.32 10 22 12.68 22 16C22 19.32 19.32 22 16 22Z" fill="#006b4d"/>
+            <path d="M16 0C7.16 0 0 7.16 0 16C0 28 16 42 16 42C16 42 32 28 32 16C32 7.16 24.84 0 16 0ZM16 22C12.68 22 10 19.32 10 16C10 12.68 12.68 10 16 10C19.32 10 22 12.68 22 16C22 19.32 19.32 22 16 22Z" style="fill:var(--color-brand)"/>
             <circle cx="16" cy="16" r="6" fill="#ffffff"/>
           </svg>
         `,
@@ -242,8 +242,8 @@ export class SelectNodePage implements OnInit, OnDestroy {
       this.userLocationIcon = L.divIcon({
         html: `
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <circle cx="12" cy="12" r="8" fill="#3b82f6" stroke="#ffffff" stroke-width="2"/>
-            <circle cx="12" cy="12" r="10" fill="#3b82f6" fill-opacity="0.2"/>
+            <circle cx="12" cy="12" r="8" style="fill:var(--color-navy)" stroke="#ffffff" stroke-width="2"/>
+            <circle cx="12" cy="12" r="10" style="fill:var(--color-navy)" fill-opacity="0.2"/>
           </svg>
         `,
         className: 'user-location-marker',
@@ -261,17 +261,17 @@ export class SelectNodePage implements OnInit, OnDestroy {
 
     const title = document.createElement('div');
     title.style.margin = '0 0 4px';
-    title.style.color = '#002d4b';
+    title.style.color = "var(--color-navy)";
     title.style.fontWeight = '700';
     title.textContent = nodo.name || '';
 
     const addr = document.createElement('div');
     addr.style.margin = '0 0 4px';
-    addr.style.color = '#475569';
+    addr.style.color = "var(--color-ink-soft)";
     addr.textContent = nodo.address || '';
 
     const count = document.createElement('small');
-    count.style.color = '#64748b';
+    count.style.color = "var(--color-ink-faint)";
     count.textContent = `${nodo.participants_count || 0} participantes`;
 
     wrapper.appendChild(title);
@@ -292,7 +292,7 @@ export class SelectNodePage implements OnInit, OnDestroy {
     // Agregar marcadores de nodos
     this.nodos.forEach(nodo => {
       if (nodo.latitude && nodo.longitude) {
-        const marker = L.marker([nodo.latitude, nodo.longitude], { icon: this.customMarkerIcon })
+        const marker = L.marker([nodo.latitude, nodo.longitude], { icon: this.customMarkerIcon, title: nodo.name })
           .addTo(this.map!)
           .bindPopup(this.buildNodePopupElement(nodo));
         this.markers.push(marker);
@@ -304,7 +304,7 @@ export class SelectNodePage implements OnInit, OnDestroy {
       if (this.userMarker) {
         this.userMarker.remove();
       }
-      this.userMarker = L.marker([this.userLatitude, this.userLongitude], { icon: this.userLocationIcon })
+      this.userMarker = L.marker([this.userLatitude, this.userLongitude], { icon: this.userLocationIcon, title: 'Tu ubicación' })
         .addTo(this.map)
         .bindPopup('Tu ubicación');
     }

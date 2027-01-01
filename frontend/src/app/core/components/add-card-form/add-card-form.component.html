@@ -1,17 +1,17 @@
-<form [formGroup]="cardForm" (ngSubmit)="saveNewCard()" class="flex flex-col gap-4 max-w-[450px] mx-auto pb-6">
+<form [formGroup]="cardForm" (ngSubmit)="saveNewCard()" class="flex flex-col gap-4 max-w-[450px] md:max-w-none mx-auto pb-6 md:grid md:grid-cols-[300px_1fr] md:gap-x-8 md:gap-y-4 md:items-start">
 
   <!-- Tarjeta Virtual Estética -->
   <div
-    class="bg-gradient-to-br from-[#002d4b] to-[#006b4d] rounded-2xl p-4 text-white shadow-sm flex flex-col justify-between h-36 relative overflow-hidden mb-1 select-none">
+    class="md:col-start-1 md:row-span-2 bg-gradient-to-br from-navy to-brand rounded-2xl p-4 text-white shadow-sm flex flex-col justify-between h-36 relative overflow-hidden mb-1 select-none">
     <div class="absolute -right-8 -bottom-8 w-24 h-24 bg-white/5 rounded-full"></div>
     <div class="flex justify-between items-start">
-      <span class="text-xs font-extrabold tracking-widest text-emerald-300">Redeco Pay</span>
+      <span class="font-brand text-base tracking-wide text-white/80">Redeco</span>
       <ion-icon name="card-outline" class="text-xl opacity-80"></ion-icon>
     </div>
     <div class="text-sm font-semibold tracking-[0.15em] font-mono my-2">
       •••• •••• •••• ••••
     </div>
-    <div class="flex justify-between items-end text-[10px] uppercase">
+    <div class="flex justify-between items-end text-[11px] uppercase">
       <div class="flex flex-col min-w-0">
         <span class="text-[8px] text-slate-300 tracking-wider">Titular</span>
         <span class="font-bold truncate max-w-[150px]">{{ cardholderName || 'Nombre Titular' }}</span>
@@ -24,35 +24,35 @@
   </div>
 
   <!-- Formulario Reactivo -->
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-3 md:col-start-2">
     <div>
-      <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Nombre en la tarjeta</label>
+      <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Nombre en la tarjeta</label>
       <input type="text" formControlName="cardholderName"
-        class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
+        class="w-full h-10 px-3 bg-surface border border-ink-faint rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all"
         placeholder="Juan Pérez" />
     </div>
 
     <div>
-      <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Número de tarjeta</label>
+      <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Número de tarjeta</label>
       <app-mp-secure-field [mp]="mp" type="cardNumber" placeholder="4517 6000 0000 0000" />
     </div>
 
     <div class="grid grid-cols-2 gap-2">
       <div>
-        <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Vencimiento</label>
+        <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Vencimiento</label>
         <app-mp-secure-field [mp]="mp" type="expirationDate" placeholder="MM/AA" />
       </div>
       <div>
-        <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">CVV</label>
+        <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">CVV</label>
         <app-mp-secure-field [mp]="mp" type="securityCode" placeholder="123" />
       </div>
     </div>
 
     <div class="grid grid-cols-3 gap-2">
       <div class="col-span-1">
-        <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Doc. Tipo</label>
+        <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Doc. Tipo</label>
         <select formControlName="docType"
-          class="w-full h-10 px-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all">
+          class="w-full h-10 px-2 bg-surface border border-ink-faint rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all">
           <option value="DNI">DNI</option>
           <option value="CI">CI</option>
           <option value="LC">LC</option>
@@ -60,29 +60,29 @@
         </select>
       </div>
       <div class="col-span-2">
-        <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Nro de Documento</label>
+        <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Nro de Documento</label>
         <input type="text" formControlName="docNumber" (input)="onDocNumberInput($event)" inputmode="numeric"
-          class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
+          class="w-full h-10 px-3 bg-surface border border-ink-faint rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all"
           placeholder="35123456" />
       </div>
     </div>
 
     <div>
-      <label class="text-[9px] font-bold text-slate-400 uppercase tracking-wider block mb-1">Email del pagador</label>
+      <label class="text-[11px] font-bold text-ink-faint uppercase tracking-wider block mb-1">Email del pagador</label>
       <input type="email" formControlName="cardholderEmail"
-        class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#006b4d] focus:border-transparent transition-all"
+        class="w-full h-10 px-3 bg-surface border border-ink-faint rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent transition-all"
         placeholder="juan@ejemplo.com" />
     </div>
 
     @if (saveCardError) {
-    <div class="text-red-500 text-[10px] font-bold mt-1">
+    <div class="text-danger text-xs font-bold mt-1">
       {{ saveCardError }}
     </div>
     }
   </div>
 
   <ion-button type="submit" expand="block" [disabled]="isSavingCard()"
-    class="[--background:#006b4d] [--background-hover:#00543c] [--color:#ffffff] font-bold text-xs h-12 m-0 rounded-xl mt-2">
+    class="md:col-start-2 [--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] font-bold text-xs h-12 m-0 rounded-xl mt-2">
     @if (!isSavingCard()) {
     <span>Guardar Tarjeta</span>
     }
