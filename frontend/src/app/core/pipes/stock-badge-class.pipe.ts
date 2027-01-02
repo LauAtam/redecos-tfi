@@ -8,11 +8,11 @@ export class StockBadgeClassPipe implements PipeTransform {
   transform(stock: number | undefined | null): string {
     const val = stock || 0;
     if (val === 0) {
-      return 'bg-red-100 text-red-800';
+      return 'bg-danger-soft text-danger-deep';
     }
     if (val < 5) {
-      return 'bg-amber-100 text-amber-800';
+      return 'bg-amber-50 text-warning';
     }
-    return 'bg-emerald-100 text-emerald-800';
+    return 'bg-brand-soft text-brand';
   }
 }

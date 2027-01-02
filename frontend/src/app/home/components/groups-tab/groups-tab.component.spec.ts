@@ -1,7 +1,7 @@
 import { SimpleChange } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BehaviorSubject } from 'rxjs';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { AppFacadeService } from '../../../app-facade.service';
 import { BuyGroup, Nodo, Producto } from '../../../core/models/auth.models';
 import { GroupsTabComponent } from './groups-tab.component';
@@ -60,6 +60,37 @@ describe('GroupsTabComponent', () => {
     component = fixture.componentInstance;
     component.activeNode = getMockNodo();
     fixture.detectChanges();
+  });
+
+  it('should invite to start a group from the catalog when there are no active groups', () => {
+    const router = TestBed.inject(Router);
+    spyOn(router, 'navigate').and.resolveTo(true);
+    component.activeGroups = [];
+    component.isLoadingGroups = false;
+    component.isLoadingProducts = false;
+    component.isLoadingNode = false;
+    fixture.detectChanges();
+
+    const empty = (fixture.nativeElement as HTMLElement).querySelector('app-empty-state');
+    expect(empty?.textContent).toContain('Todavía no hay compras colectivas');
+
+    component.goToCatalog();
+    expect(router.navigate).toHaveBeenCalledWith(['/cliente/home'], { queryParams: { tab: 'products' } });
+  });
+
+  it('should render an accessible skeleton while groups load', () => {
+    component.isLoadingGroups = true;
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    const status = host.querySelector('[role="status"]');
+    expect(status?.getAttribute('aria-label')).toBe('Cargando grupos');
+    expect(status?.children.length).toBe(3);
+    expect(host.querySelector('ion-spinner')).toBeNull();
+
+    component.isLoadingGroups = false;
+    fixture.detectChanges();
+    expect(host.querySelector('[role="status"]')).toBeNull();
   });
 
   it('should load active groups on init and reset when activeNode is missing', async () => {

@@ -15,22 +15,22 @@
 
 /* Evitar scroll global en ion-content */
 ion-content {
-  --background: #f8f9fa;
+  --background: var(--color-canvas);
   --overflow: hidden;
 }
 
 /* Ionic Segment Styling override para consistencia */
 ion-segment {
-  --background: #f1f5f9;
-  background: #f1f5f9;
+  --background: var(--color-surface-muted);
+  background: var(--color-surface-muted);
   border-radius: 8px;
   padding: 2px;
   --border-width: 0;
 
   ion-segment-button {
-    --color: #475569;
-    --color-checked: #002d4b;
-    --indicator-color: #ffffff;
+    --color: var(--color-ink-soft);
+    --color-checked: var(--color-navy);
+    --indicator-color: var(--color-surface);
     font-weight: 600;
     --padding-top: 6px;
     --padding-bottom: 6px;

@@ -4,21 +4,20 @@
 </app-header>
 </ion-header>
 
-<ion-content [fullscreen]="true" class="[--background:#f8f9fa]" scroll-y="false">
-  <div class="flex flex-col h-full w-full max-w-6xl mx-auto">
+<ion-content [fullscreen]="true" class="[--background:var(--color-canvas)]" scroll-y="false">
+  <div class="flex flex-col h-full w-full max-w-6xl mx-auto lg:grid lg:grid-cols-[minmax(360px,440px)_1fr] lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-x-4 lg:p-4">
 
     <!-- Mapa Fijo -->
-    <div class="map-container relative h-[240px] w-full shrink-0 shadow-sm z-10">
+    <div class="map-container relative h-[240px] w-full shrink-0 shadow-sm z-10 lg:h-full lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:rounded-2xl lg:overflow-hidden lg:border lg:border-line">
       <div id="select-node-map" #mapContainerRef class="h-full w-full"></div>
     </div>
 
     <!-- Filtro / Ordenamiento y Botón de Ayuda Fijo -->
-    <div class="bg-white p-3 border-b border-slate-100 shrink-0 flex flex-col gap-2 shadow-sm z-10">
+    <div class="bg-surface p-3 border-b border-line shrink-0 flex flex-col gap-2 shadow-sm z-10 lg:col-start-1 lg:row-start-1 lg:rounded-t-2xl lg:border lg:border-b-0">
       <div class="flex justify-between items-center">
-        <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Puntos de retiro</span>
+        <span class="text-xs font-bold text-ink-faint uppercase tracking-wider">Puntos de retiro</span>
         <button (click)="showHelp()"
-          class="text-[#006b4d] flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity"
-          aria-label="Ayuda">
+          class="text-brand min-h-[44px] -my-3 flex items-center gap-1 text-xs font-semibold hover:opacity-85 transition-opacity">
           <ion-icon name="help-circle-outline" class="text-base"></ion-icon>
           <span>¿Qué es un punto de retiro?</span>
         </button>
@@ -35,22 +34,22 @@
     </div>
 
     <!-- Listado de Nodos con Scroll propio -->
-    <div class="flex-1 overflow-y-auto p-3">
+    <div class="flex-1 overflow-y-auto p-3 lg:col-start-1 lg:row-start-2 lg:bg-canvas lg:border lg:border-t-0 lg:border-line lg:rounded-b-2xl">
       <!-- Spinner de carga -->
       @if (isLoading) {
-      <div class="flex flex-col items-center justify-center py-10 text-slate-500 gap-2">
-        <ion-spinner name="crescent" class="[--color:#006b4d] w-10 h-10"></ion-spinner>
+      <div class="flex flex-col items-center justify-center py-10 text-ink-faint gap-2">
+        <ion-spinner name="crescent" class="[--color:var(--color-brand)] w-10 h-10"></ion-spinner>
         <div class="text-sm">Cargando puntos de retiro...</div>
       </div>
       }
 
       <!-- Errores -->
       @if (errorMessage) {
-      <div class="text-center p-4 bg-red-50 border border-red-100 rounded-xl my-2">
+      <div class="text-center p-4 bg-danger-soft border border-danger-line rounded-xl my-2">
         <ion-text color="danger">
           <div class="text-sm font-medium mb-3">{{ errorMessage }}</div>
         </ion-text>
-        <ion-button fill="outline" size="small" class="[--color:#dc2626] [--border-color:#fca5a5]"
+        <ion-button fill="outline" size="small" class="[--color:var(--color-danger)] [--border-color:var(--color-danger-line)]"
           (click)="loadNodos()">Reintentar</ion-button>
       </div>
       }
@@ -58,23 +57,23 @@
       <!-- Lista de Puntos de Retiro -->
       @if (!isLoading && !errorMessage) {
       @for (nodo of nodos; track nodo.id) {
-      <div [class.border-[#006b4d]]="nodo.id === currentSelectedNodeId"
-        [class.bg-emerald-50]="nodo.id === currentSelectedNodeId"
-        class="bg-white rounded-xl p-3 mb-3 border border-slate-100 shadow-sm flex flex-col gap-2.5 transition-all">
+      <div [class.border-brand]="nodo.id === currentSelectedNodeId"
+        [class.bg-brand-soft]="nodo.id === currentSelectedNodeId"
+        class="bg-surface rounded-xl p-3 mb-3 border border-line shadow-sm flex flex-col gap-2.5 transition-all">
 
         <!-- Encabezado de Tarjeta (click para enfocar en mapa) -->
         <div class="flex justify-between items-start gap-2 cursor-pointer" (click)="focusOnNode(nodo)">
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <div class="text-sm font-bold text-[#002d4b] leading-tight truncate">{{ nodo.name }}</div>
+              <div class="text-sm font-bold text-navy leading-tight truncate">{{ nodo.name }}</div>
               @if (nodo.id === currentSelectedNodeId) {
-              <span class="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0">
+              <span class="bg-brand text-white text-[11px] font-bold px-1.5 py-0.5 rounded shrink-0">
                 Activo
               </span>
               }
             </div>
-            <div class="text-[11px] text-slate-500 m-0 mt-1 flex items-center gap-0.5">
-              <ion-icon name="pin-outline" class="text-xs text-slate-400"></ion-icon>
+            <div class="text-[11px] text-ink-faint m-0 mt-1 flex items-center gap-0.5">
+              <ion-icon name="pin-outline" class="text-xs text-ink-faint"></ion-icon>
               <span class="truncate">{{ nodo.address }}</span>
             </div>
           </div>
@@ -82,7 +81,7 @@
           <!-- Distancia -->
           @if (userLatitude !== null && userLongitude !== null && nodo.latitude && nodo.longitude) {
           <span
-            class="text-[10px] font-bold text-[#006b4d] shrink-0 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center gap-0.5 border border-emerald-100/50">
+            class="text-[11px] font-bold text-brand shrink-0 bg-brand-soft px-2 py-0.5 rounded-full flex items-center gap-0.5 border border-brand/20">
             <ion-icon name="locate-outline" class="text-xs"></ion-icon>
             {{ getDistanceFormatted(nodo.latitude, nodo.longitude) }}
           </span>
@@ -92,10 +91,10 @@
         <!-- Detalles Rápidos -->
         @if (nodo.participants_count && nodo.participants_count !== 0) {
         <div
-          class="flex justify-between items-center text-[11px] text-slate-500 border-t border-slate-50 pt-2 cursor-pointer"
+          class="flex justify-between items-center text-[11px] text-ink-faint border-t border-canvas pt-2 cursor-pointer"
           (click)="focusOnNode(nodo)">
           <span class="flex items-center gap-1">
-            <ion-icon name="people-outline" class="text-xs text-slate-400"></ion-icon>
+            <ion-icon name="people-outline" class="text-xs text-ink-faint"></ion-icon>
             <span>{{ nodo.participants_count }} clientes prefieren este nodo</span>
           </span>
         </div>
@@ -104,13 +103,13 @@
         <!-- Acción -->
         @if (nodo.id === currentSelectedNodeId) {
         <ion-button expand="block" size="small" disabled="true"
-          class="[--background:#e2e8f0] [--color:#475569] [--opacity:1] font-bold text-xs h-8.5 m-0 mt-0.5 border border-slate-200">
+          class="[--background:var(--color-line)] [--color:var(--color-ink-soft)] [--opacity:1] font-bold text-xs h-8.5 m-0 mt-0.5 border border-line">
           <ion-icon name="checkmark-outline" slot="start" class="mr-1 text-xs"></ion-icon>
           Elegido
         </ion-button>
         } @else {
         <ion-button expand="block" size="small"
-          class="[--background:#006b4d] [--background-hover:#00543c] [--color:#ffffff] font-semibold text-xs h-8.5 m-0 mt-0.5"
+          class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] font-semibold text-xs h-8.5 m-0 mt-0.5"
           [disabled]="isSaving" (click)="selectNode(nodo)">
           @if (isSaving && nodo.id === savingNodeId) {
           <ion-spinner name="crescent" size="small"></ion-spinner>
@@ -121,7 +120,7 @@
         }
       </div>
       } @empty {
-      <div class="text-center py-10 text-slate-500 text-sm">
+      <div class="text-center py-10 text-ink-faint text-sm">
         <div>No se encontraron puntos de retiro activos en este momento.</div>
       </div>
       }

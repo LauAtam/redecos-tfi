@@ -3,7 +3,7 @@ import { REDECO_MARKER_ICON, toCoord } from './leaflet-marker.util';
 describe('leaflet-marker.util', () => {
   it('defines the shared Redeco SVG marker icon', () => {
     expect(REDECO_MARKER_ICON.options.iconSize).toEqual([32, 42]);
-    expect(REDECO_MARKER_ICON.options.html).toContain('#006b4d');
+    expect(REDECO_MARKER_ICON.options.html).toContain('var(--color-brand)');
   });
 
   it('coerces numbers and numeric strings to coordinates while rejecting invalid values', () => {

@@ -21,14 +21,14 @@
       />
 
       <div class="flex flex-wrap justify-between items-center gap-2 mb-1 mt-1">
-        <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
+        <span class="text-xs font-bold uppercase tracking-wider text-ink-soft">
           Acciones del catálogo
         </span>
         <ion-button
           fill="clear"
           size="small"
           [disabled]="isImportingCsv"
-          class="[--color:#006b4d] font-bold text-xs min-h-[36px] m-0"
+          class="[--color:var(--color-brand)] font-bold text-xs min-h-[36px] m-0"
           (click)="triggerCsvUpload()"
         >
           @if (isImportingCsv) {
@@ -40,7 +40,7 @@
           }
         </ion-button>
       </div>
-      <p class="text-xs text-slate-600 m-0 mb-3 leading-relaxed">
+      <p class="text-xs text-ink-soft m-0 mb-3 leading-relaxed">
         CSV: obligatorias <strong>Nombre_Producto</strong>, <strong>Precio_Mayorista</strong> y
         <strong>Tamano_Bulto</strong>. Opcionales: Categoria, Descripcion, Precio_Minorista,
         Stock, URL_Imagen.
@@ -50,23 +50,23 @@
         placeholder="Buscar por nombre o descripción..."
         [value]="rawSearch"
         (ionInput)="onSearch($event)"
-        class="[--background:#f1f5f9] [--border-radius:12px] p-0 mb-1 text-sm"
+        class="[--background:var(--color-surface-muted)] [--border-radius:12px] p-0 mb-1 text-sm"
       >
       </ion-searchbar>
       @if (showMinSearchHint) {
-        <p class="text-xs text-slate-600 m-0 mb-3 px-1">
+        <p class="text-xs text-ink-soft m-0 mb-3 px-1">
           Escribí al menos 3 caracteres para buscar.
         </p>
       } @else {
         <div class="mb-2"></div>
       }
 
-      <div class="flex gap-1.5 overflow-x-auto pb-3 mb-2 -mx-2 px-2 scrollbar-none">
+      <div class="flex gap-1.5 overflow-x-auto pb-3 mb-2 -mx-2 px-2 scrollbar-none" tabindex="0" role="group" aria-label="Categorías">
         <ion-chip
           [class]="
             selectedCategoryId === null
-              ? '[--background:#006b4d] [--color:#ffffff]'
-              : '[--background:#f1f5f9] [--color:#334155]'
+              ? '[--background:var(--color-brand)] [--color:var(--color-surface)]'
+              : '[--background:var(--color-surface-muted)] [--color:var(--color-ink-soft)]'
           "
           (click)="selectCategory(null)"
           class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap min-h-[32px]"
@@ -77,8 +77,8 @@
           <ion-chip
             [class]="
               selectedCategoryId === cat.id
-                ? '[--background:#006b4d] [--color:#ffffff]'
-                : '[--background:#f1f5f9] [--color:#334155]'
+                ? '[--background:var(--color-brand)] [--color:var(--color-surface)]'
+                : '[--background:var(--color-surface-muted)] [--color:var(--color-ink-soft)]'
             "
             (click)="selectCategory(cat.id)"
             class="m-0 text-xs font-semibold rounded-full py-1 px-3.5 transition-all shrink-0 whitespace-nowrap min-h-[32px]"
@@ -127,7 +127,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-24">
           @for (prod of productos; track prod.id) {
             <ion-card
-              class="m-0 redeco-card overflow-hidden transition-colors hover:border-slate-300"
+              class="m-0 redeco-card overflow-hidden transition-colors hover:border-line-strong"
               button="true"
               (click)="showProductDetail(prod)"
             >
@@ -141,13 +141,13 @@
                       [src]="prod.image_url"
                       referrerpolicy="no-referrer"
                       [alt]="formatProductName(prod.name)"
-                      class="object-cover rounded-[8px] w-full h-full"
+                      class="object-cover rounded-lg w-full h-full"
                     />
                   </ion-thumbnail>
                 } @else {
                   <div
                     slot="start"
-                    class="flex items-center justify-center w-12 h-12 rounded-[8px] bg-slate-100 text-[#002d4b] mr-2 shrink-0"
+                    class="flex items-center justify-center w-12 h-12 rounded-lg bg-surface-muted text-navy mr-2 shrink-0"
                   >
                     <ion-icon name="cube-outline" class="text-[1.4rem]"></ion-icon>
                   </div>
@@ -155,12 +155,12 @@
 
                 <ion-label class="m-0 ion-text-wrap">
                   <div class="flex items-start justify-between gap-2 mb-1">
-                    <h2 class="m-0 text-sm font-bold text-[#002d4b] leading-snug">
+                    <h2 class="m-0 text-sm font-bold text-navy leading-snug">
                       {{ formatProductName(prod.name) }}
                     </h2>
                     @if (prod.categories) {
                       <span
-                        class="px-2 py-0.5 text-xs font-semibold text-[#006b4d] bg-[#e6f4f0] rounded-full shrink-0"
+                        class="px-2 py-0.5 text-xs font-semibold text-brand bg-brand-soft rounded-full shrink-0"
                       >
                         {{ prod.categories.name }}
                       </span>
@@ -168,15 +168,15 @@
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-2 mt-1">
                     <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span class="font-bold text-[#006b4d] text-sm tabular-nums">
+                      <span class="font-bold text-brand text-sm tabular-nums">
                         {{ formatPrice(prod.price) }}
-                        <span class="text-xs font-normal text-slate-600">c/u</span>
+                        <span class="text-xs font-normal text-ink-soft">c/u</span>
                       </span>
-                      <span class="text-xs font-medium text-slate-600 tabular-nums">
+                      <span class="text-xs font-medium text-ink-soft tabular-nums">
                         Bulto x{{ prod.bulk_size }}
                       </span>
                       @if (prod.retail_price) {
-                        <span class="text-xs text-slate-600 tabular-nums">
+                        <span class="text-xs text-ink-soft tabular-nums">
                           Ref. {{ formatPrice(prod.retail_price) }}
                         </span>
                       }
@@ -197,11 +197,11 @@
     }
 
     @if (showForm) {
-      <ion-card class="m-0 p-5 md:p-6 redeco-card rounded-[20px] overflow-hidden max-w-3xl mx-auto">
+      <ion-card class="m-0 p-5 md:p-6 redeco-card rounded-2xl overflow-hidden max-w-3xl mx-auto">
         @if (errorMessage) {
           <div
             role="alert"
-            class="mb-4 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-[#dc2626]"
+            class="mb-4 rounded-xl bg-danger-soft border border-danger-line px-3.5 py-2.5 text-xs font-medium text-danger"
           >
             {{ errorMessage }}
           </div>
@@ -280,7 +280,7 @@
             (f['retail_price'].touched || f['price'].touched) &&
             productoForm.hasError('retailBelowPrice')
           ) {
-            <p role="alert" class="text-xs font-medium text-[#dc2626] m-0 -mt-2">
+            <p role="alert" class="text-xs font-medium text-danger m-0 -mt-2">
               El precio minorista de referencia no puede ser menor al precio mayorista.
             </p>
           }
@@ -373,7 +373,7 @@
             <ion-button
               type="submit"
               [disabled]="isSaving"
-              class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold normal-case m-0 px-6"
+              class="[--background:var(--color-brand)] [--background-activated:var(--color-brand-deep)] [--background-hover:var(--color-brand-deep)] [--background-focused:var(--color-brand-deep)] [--color:white] [--border-radius:12px] h-12 font-bold normal-case m-0 px-6"
             >
               @if (!isSaving && !isEditing) {
                 <ion-icon slot="start" name="add-outline"></ion-icon>
@@ -413,8 +413,8 @@
   >
     <ng-template>
       <ion-header class="ion-no-border">
-        <ion-toolbar class="[--background:#ffffff] [--color:#002d4b] border-b border-slate-200">
-          <ion-title class="text-[#002d4b] font-bold">Detalles del producto</ion-title>
+        <ion-toolbar class="[--background:var(--color-surface)] [--color:var(--color-navy)] border-b border-line">
+          <ion-title class="text-navy font-bold">Detalles del producto</ion-title>
           <ion-buttons slot="end">
             <ion-button (click)="closeProductDetail()" aria-label="Cerrar detalle del producto">
               <ion-icon slot="icon-only" name="close-outline"></ion-icon>
@@ -423,11 +423,11 @@
         </ion-toolbar>
       </ion-header>
 
-      <ion-content class="ion-padding [--background:#f8fafc]">
+      <ion-content class="ion-padding [--background:var(--color-canvas)]">
         @if (selectedProduct) {
           <div class="max-w-[500px] mx-auto min-h-full py-2 px-1 flex flex-col gap-4">
             <div
-              class="w-full max-h-[180px] aspect-video rounded-[20px] overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center p-2"
+              class="w-full max-h-[180px] aspect-video rounded-2xl overflow-hidden bg-surface-muted border border-line flex items-center justify-center p-2"
             >
               @if (selectedProduct.image_url) {
                 <img
@@ -437,23 +437,23 @@
                   class="w-full h-full max-h-[164px] object-contain"
                 />
               } @else {
-                <div class="flex items-center justify-center w-full h-full text-slate-500">
+                <div class="flex items-center justify-center w-full h-full text-ink-faint">
                   <ion-icon name="cube-outline" class="text-[3.5rem]"></ion-icon>
                 </div>
               }
             </div>
 
-            <div class="redeco-card rounded-[18px] p-5 flex flex-col gap-4">
-              <h2 class="m-0 text-xl font-extrabold text-[#002d4b] leading-snug">
+            <div class="redeco-card rounded-2xl p-5 flex flex-col gap-4">
+              <h2 class="m-0 text-xl font-extrabold text-navy leading-snug">
                 {{ formatProductName(selectedProduct.name) }}
               </h2>
 
               @if (selectedProduct.categories) {
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                     Categoría
                   </span>
-                  <span class="text-sm font-semibold text-[#006b4d]">
+                  <span class="text-sm font-semibold text-brand">
                     {{ selectedProduct.categories.name }}
                   </span>
                 </div>
@@ -461,20 +461,20 @@
 
               <div class="grid grid-cols-2 gap-4">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                     Precio mayorista c/u
                   </span>
-                  <span class="text-sm font-bold text-[#002d4b] tabular-nums">
+                  <span class="text-sm font-bold text-navy tabular-nums">
                     {{ formatPrice(selectedProduct.price) }}
                   </span>
                 </div>
 
                 @if (selectedProduct.retail_price) {
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                       Precio minorista (ref.)
                     </span>
-                    <span class="text-sm font-medium text-slate-700 tabular-nums">
+                    <span class="text-sm font-medium text-ink-soft tabular-nums">
                       {{ formatPrice(selectedProduct.retail_price) }}
                     </span>
                   </div>
@@ -483,16 +483,16 @@
 
               <div class="grid grid-cols-2 gap-4">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                     Tamaño del bulto
                   </span>
-                  <span class="text-sm font-medium text-slate-800 tabular-nums">
+                  <span class="text-sm font-medium text-ink tabular-nums">
                     {{ selectedProduct.bulk_size }} unidades
                   </span>
                 </div>
 
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                     Stock disponible
                   </span>
                   <span
@@ -505,10 +505,10 @@
               </div>
 
               <div class="flex flex-col gap-0.5">
-                <span class="text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <span class="text-xs font-semibold uppercase tracking-wide text-ink-soft">
                   Descripción
                 </span>
-                <span class="text-sm text-slate-800 leading-relaxed">
+                <span class="text-sm text-ink leading-relaxed">
                   {{
                     selectedProduct.description ||
                       'Este producto no cuenta con una descripción detallada por el momento.'
@@ -520,7 +520,7 @@
             <div class="flex flex-col gap-2.5 pb-4">
               <ion-button
                 expand="block"
-                class="[--background:#006b4d] [--background-activated:#004d38] [--background-hover:#00805c] [--background-focused:#00805c] [--color:white] [--border-radius:12px] h-12 font-bold text-sm normal-case m-0"
+                class="[--background:var(--color-brand)] [--background-activated:var(--color-brand-deep)] [--background-hover:var(--color-brand-deep)] [--background-focused:var(--color-brand-deep)] [--color:white] [--border-radius:12px] h-12 font-bold text-sm normal-case m-0"
                 (click)="editProductFromDetail()"
               >
                 Editar producto
@@ -548,7 +548,7 @@
       <ion-fab-button
         (click)="toggleForm(true)"
         aria-label="Agregar producto"
-        class="[--background:#006b4d] [--color:white]"
+        class="[--background:var(--color-brand)] [--color:white]"
       >
         <ion-icon name="add-outline"></ion-icon>
       </ion-fab-button>

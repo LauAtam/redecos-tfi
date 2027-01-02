@@ -198,42 +198,42 @@ export class AdminLogisticaPage implements OnInit {
       actions.push({
         type: 'cancel',
         label: 'Cancelar',
-        colorClass: '[--color:#dc2626]',
+        colorClass: '[--color:var(--color-danger)]',
         fill: 'clear',
       });
     } else if (group.status === 'COMPLETED') {
       actions.push({
         type: 'cancel',
         label: 'Cancelar',
-        colorClass: '[--color:#dc2626]',
+        colorClass: '[--color:var(--color-danger)]',
         fill: 'clear',
       });
       if (group.unitsBought >= group.targetSize) {
         actions.push({
           type: 'consolidate',
           label: 'Pedir a mayorista',
-          colorClass: '[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff]',
+          colorClass: '[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)]',
         });
       }
     } else if (group.status === 'PROCESSING_ORDER') {
       actions.push({
         type: 'cancel',
         label: 'Cancelar',
-        colorClass: '[--color:#dc2626]',
+        colorClass: '[--color:var(--color-danger)]',
         fill: 'clear',
       });
       actions.push({
         type: 'ship',
         label: 'Marcar Enviado',
         icon: 'car-outline',
-        colorClass: '[--background:#002d4b] [--background-hover:#00223a] [--color:#ffffff]',
+        colorClass: '[--background:var(--color-navy)] [--background-hover:color-mix(in_srgb,var(--color-navy)_85%,black)] [--color:var(--color-surface)]',
       });
     } else if (group.status === 'SHIPPED') {
       actions.push({
         type: 'receive',
         label: 'Recibir en Nodo',
         icon: 'cube-outline',
-        colorClass: '[--background:#b45309] [--background-hover:#92400e] [--color:#ffffff]',
+        colorClass: '[--background:var(--color-warning)] [--background-hover:color-mix(in_srgb,var(--color-warning)_85%,black)] [--color:var(--color-surface)]',
       });
     }
 

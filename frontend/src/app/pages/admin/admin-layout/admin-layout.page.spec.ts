@@ -22,4 +22,10 @@ describe('AdminLayoutPage', () => {
     expect(fixture.nativeElement.querySelector('ion-tabs')).toBeTruthy();
     expect(fixture.nativeElement.querySelectorAll('ion-tab-button').length).toBe(2);
   });
+
+  it('places the tab bar at the bottom on phones and at the top on desktop', () => {
+    const bar = fixture.nativeElement.querySelector('ion-tab-bar') as HTMLElement;
+    const expected = window.matchMedia('(min-width: 768px)').matches ? 'top' : 'bottom';
+    expect(bar.getAttribute('slot')).toBe(expected);
+  });
 });

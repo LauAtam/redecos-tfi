@@ -21,10 +21,16 @@ describe('buy-group-status pipes', () => {
     expect(labelPipe.transform('OTHER')).toBe('OTHER');
 
     expect(classPipe.transform('OPEN')).toContain('amber');
-    expect(classPipe.transform('COMPLETED')).toContain('#006b4d');
-    expect(classPipe.transform('CANCELLED')).toContain('rose');
-    expect(classPipe.transform(undefined)).toContain('slate');
-    expect(classPipe.transform('OTHER')).toContain('slate');
+    expect(classPipe.transform('COMPLETED')).toContain('text-brand');
+    expect(classPipe.transform('CANCELLED')).toContain('text-danger-deep');
+    expect(classPipe.transform(undefined)).toContain('bg-surface-muted');
+    expect(classPipe.transform('OTHER')).toContain('bg-surface-muted');
+  });
+
+  it('usa solo cuatro tonos semanticos mas el neutro, sin familias de color ajenas a la marca', () => {
+    const classPipe = new BuyGroupStatusClassPipe();
+    const all = ['OPEN', 'COMPLETED', 'PROCESSING_ORDER', 'SHIPPED', 'READY_FOR_PICKUP', 'FINALIZED', 'CANCELLED'].map((s) => classPipe.transform(s)).join(' ');
+    expect(all).not.toMatch(/sky|orange|violet|rose|emerald/);
   });
 
   it('maps every order status to Spanish label and badge class', () => {
@@ -40,9 +46,11 @@ describe('buy-group-status pipes', () => {
     expect(labelPipe.transform('CUSTOM')).toBe('CUSTOM');
 
     expect(classPipe.transform('PAYMENT_HELD')).toContain('amber');
-    expect(classPipe.transform('CONFIRMED')).toContain('#006b4d');
-    expect(classPipe.transform('FINALIZED')).toContain('slate');
-    expect(classPipe.transform(null)).toContain('slate');
-    expect(classPipe.transform('CUSTOM')).toContain('slate');
+    expect(classPipe.transform('CONFIRMED')).toContain('text-brand');
+    expect(classPipe.transform('PENDING')).toContain('text-navy');
+    expect(classPipe.transform('CANCELLED')).toContain('danger');
+    expect(classPipe.transform('FINALIZED')).toContain('bg-surface-muted');
+    expect(classPipe.transform(null)).toContain('bg-surface-muted');
+    expect(classPipe.transform('CUSTOM')).toContain('bg-surface-muted');
   });
 });

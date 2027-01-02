@@ -9,11 +9,13 @@ import {
   IonTitle,
   IonButtons,
   IonContent,
+  IonFooter,
   IonSpinner,
   IonPopover
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { closeOutline, peopleOutline, helpCircleOutline, removeOutline, addOutline, cardOutline } from 'ionicons/icons';
+import { groupDeadline, GroupDeadline } from '../../../core/utils/group-deadline.util';
 import { AppFacadeService } from '../../../app-facade.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { Nodo, Producto, BuyGroup, UserCard } from '../../../core/models/auth.models';
@@ -39,6 +41,7 @@ import { AddCardFormComponent } from '../add-card-form/add-card-form.component';
     IonTitle,
     IonButtons,
     IonContent,
+    IonFooter,
     IonSpinner,
     IonPopover,
     AddCardFormComponent,
@@ -248,21 +251,18 @@ export class ProductModalComponent implements OnChanges {
     return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
   }
 
-  getRemainingTimeText(createdAt: string): string {
-    const now = new Date();
-    const midnight = new Date(now);
-    midnight.setHours(23, 59, 59, 999);
-    const diffMs = midnight.getTime() - now.getTime();
+  getRemainingTimeText(_createdAt?: string): string {
+    return groupDeadline().label;
+  }
 
-    if (diffMs <= 0) return 'Cierra ahora';
-
-    const hours = Math.floor(diffMs / (1000 * 60 * 60));
-    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-    return `Cierra en ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} Hs`;
+  deadline(): GroupDeadline {
+    return groupDeadline();
   }
 
   formatCardOptionText(card: UserCard): string {
-    return `${card.brand.toUpperCase()} terminado en ${card.last_four} (vence ${card.expiration_mo}/${card.expiration_yr})`;
+    const brand = card.brand.charAt(0).toUpperCase() + card.brand.slice(1).toLowerCase();
+    const year = String(card.expiration_yr % 100).padStart(2, '0');
+    return `${brand} •••• ${card.last_four} · ${String(card.expiration_mo).padStart(2, '0')}/${year}`;
   }
 
   onSelectedCardIdChange(cardId: string) {

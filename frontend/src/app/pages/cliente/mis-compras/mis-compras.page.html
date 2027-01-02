@@ -3,24 +3,35 @@
   </app-header>
 </ion-header>
 
-<ion-content class="[--background:#f8fafc]">
+<ion-content class="[--background:var(--color-canvas)]">
   <div class="max-w-5xl mx-auto p-4 md:p-6 flex flex-col gap-4">
 
-    <!-- Spinner de carga -->
+    <!-- Skeleton de carga -->
     @if (isLoading) {
-    <div class="flex flex-col items-center justify-center py-20 text-slate-500 gap-2">
-      <ion-spinner name="crescent" class="[--color:#006b4d] w-10 h-10"></ion-spinner>
-      <div class="text-xs font-bold text-slate-400">Cargando tus compras...</div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5" role="status" aria-label="Cargando tus compras">
+      @for (n of [1, 2, 3, 4]; track n) {
+      <div class="bg-surface rounded-2xl border border-line p-4 flex flex-col gap-3 motion-safe:animate-pulse"
+        aria-hidden="true">
+        <div class="flex gap-3 items-center">
+          <div class="w-14 h-14 rounded-xl bg-surface-muted shrink-0"></div>
+          <div class="flex-1 flex flex-col gap-2">
+            <div class="h-3 w-3/5 rounded bg-surface-muted"></div>
+            <div class="h-5 w-2/5 rounded-full bg-surface-muted"></div>
+          </div>
+        </div>
+        <div class="h-4 w-1/2 rounded bg-surface-muted ml-auto"></div>
+      </div>
+      }
     </div>
     }
 
     <!-- Error al cargar -->
     @if (errorMessage && !isLoading) {
-    <div class="text-center p-6 bg-red-50 border border-red-100 rounded-2xl shadow-sm">
+    <div class="text-center p-6 bg-danger-soft border border-danger-line rounded-2xl shadow-sm">
       <ion-text color="danger">
         <div class="text-sm font-semibold mb-3">{{ errorMessage }}</div>
       </ion-text>
-      <ion-button fill="outline" size="small" class="[--color:#dc2626] [--border-color:#fca5a5]"
+      <ion-button fill="outline" size="small" class="[--color:var(--color-danger)] [--border-color:var(--color-danger-line)]"
         (click)="loadOrders()">Reintentar</ion-button>
     </div>
     }
@@ -28,13 +39,13 @@
     <!-- Segmented Control para Filtros -->
     @if (!isLoading && !errorMessage) {
     <ion-segment [value]="selectedSegment()" (ionChange)="onSegmentChanged($event)" mode="ios"
-      class="bg-slate-100 rounded-xl p-1 border border-slate-200/40">
+      class="bg-surface-muted rounded-xl p-1 border border-line/40">
       <ion-segment-button value="active"
-        class="font-bold text-xs [--color:#64748b] [--color-checked:#006b4d] [--background-checked:#ffffff] rounded-lg">
+        class="font-bold text-xs [--color:var(--color-ink-soft)] [--color-checked:var(--color-brand)] [--background-checked:var(--color-surface)] rounded-lg">
         En Curso
       </ion-segment-button>
       <ion-segment-button value="history"
-        class="font-bold text-xs [--color:#64748b] [--color-checked:#006b4d] [--background-checked:#ffffff] rounded-lg">
+        class="font-bold text-xs [--color:var(--color-ink-soft)] [--color-checked:var(--color-brand)] [--background-checked:var(--color-surface)] rounded-lg">
         Historial
       </ion-segment-button>
     </ion-segment>
@@ -43,34 +54,34 @@
     <!-- Botón Global de Retiro Unificado (Si tiene pedidos listos) -->
     @if (!isLoading && !errorMessage && hasOrdersReadyForPickup() && selectedSegment() === 'active') {
     <ion-button expand="block" fill="solid"
-      class="[--background:#006b4d] [--background-hover:#00523b] [--color:#ffffff] font-bold text-xs h-11 m-0 rounded-xl shadow-sm"
+      class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] font-bold text-xs h-11 m-0 rounded-xl shadow-sm"
       (click)="openWithdrawalModal()">
       <ion-icon name="qr-code-outline" slot="start" class="mr-1.5 text-sm"></ion-icon>
-      Retirar mis compras
+      Retirar mis compras ({{ readyForPickupCount() }})
     </ion-button>
     }
 
     <!-- Lista de compras vacía -->
     @if (!isLoading && !errorMessage && filteredOrders().length === 0) {
     <div
-      class="text-center py-16 bg-white rounded-2xl border border-slate-100 p-6 shadow-sm flex flex-col items-center gap-3">
+      class="text-center py-16 bg-surface rounded-2xl border border-line p-6 shadow-sm flex flex-col items-center gap-3">
       <div
-        class="w-14 h-14 rounded-full bg-slate-50 text-slate-400 flex items-center justify-center text-2xl border border-slate-100">
+        class="w-14 h-14 rounded-full bg-canvas text-ink-faint flex items-center justify-center text-2xl border border-line">
         <ion-icon name="card-outline"></ion-icon>
       </div>
       @if (selectedSegment() === 'active') {
-      <div class="text-sm font-bold text-[#002d4b]">No tenés compras en curso</div>
-      <div class="text-xs text-slate-500 leading-normal max-w-[280px] mx-auto">
+      <div class="text-sm font-bold text-navy">No tenés compras en curso</div>
+      <div class="text-xs text-ink-faint leading-normal max-w-[280px] mx-auto">
         Sumate a un grupo de compra colectiva activo en el catálogo para empezar a ahorrar con tus vecinos.
       </div>
       <ion-button routerLink="/cliente/home" [queryParams]="{tab: 'products'}" fill="solid"
-        class="[--background:#006b4d] [--background-hover:#00523b] [--color:#ffffff] text-xs font-bold mt-2 m-0"
+        class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] text-xs font-bold mt-2 m-0"
         style="--border-radius: 12px; --box-shadow: none; height: 40px;">
         Explorar Catálogo
       </ion-button>
       } @else {
-      <div class="text-sm font-bold text-[#002d4b]">Historial vacío</div>
-      <div class="text-xs text-slate-500 leading-normal max-w-[280px] mx-auto">
+      <div class="text-sm font-bold text-navy">Historial vacío</div>
+      <div class="text-xs text-ink-faint leading-normal max-w-[280px] mx-auto">
         Aquí verás tus compras finalizadas, entregadas o canceladas.
       </div>
       }
@@ -82,48 +93,49 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
       @for (order of filteredOrders(); track order.id) {
       <ion-card
-        class="m-0 bg-white border border-slate-100 rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow">
+        class="m-0 bg-surface border border-line rounded-2xl shadow-sm overflow-hidden hover:shadow-md transition-shadow">
         <ion-card-content class="p-4 flex flex-col gap-3">
 
           <!-- Sección Superior: Info del Producto (Imagen + Nombre + Estado) -->
           <div class="flex gap-3 items-center">
             <!-- Miniatura -->
             <div
-              class="w-14 h-14 rounded-xl bg-slate-50 flex items-center justify-center text-xl text-[#002d4b] border border-slate-100 flex-shrink-0 overflow-hidden">
+              class="w-14 h-14 rounded-xl bg-canvas flex items-center justify-center text-xl text-navy border border-line flex-shrink-0 overflow-hidden">
               @if (order.group?.product?.image_url) {
               <img [src]="order.group?.product?.image_url" referrerpolicy="no-referrer" alt="Product Image"
                 class="w-full h-full object-cover" />
               } @else {
-              <ion-icon name="cube-outline" class="text-slate-400"></ion-icon>
+              <ion-icon name="cube-outline" class="text-ink-faint"></ion-icon>
               }
             </div>
 
             <!-- Contenidos a la derecha de la foto (Nombre + Badge alineados en columna) -->
             <div class="min-w-0 flex-1 flex flex-col gap-1.5">
               <!-- Nombre del Producto (Permite saltar de línea sin recortes) -->
-              <div class="text-xs font-bold text-[#002d4b] leading-tight break-words">
+              <div class="text-xs font-bold text-navy leading-tight break-words">
                 {{ formatProductName(order.group?.product?.name) }}
               </div>
 
               <!-- Fila del Badge de Estado + Popover -->
               <div class="flex items-center gap-1.5 self-start">
                 <span
-                  class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase border select-none tracking-wider flex items-center gap-1"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase border select-none tracking-wider flex items-center gap-1"
                   [ngClass]="order.uiState.colorClass">
-                  <ion-icon [name]="order.uiState.icon" class="text-[10px]"></ion-icon>
+                  <ion-icon [name]="order.uiState.icon" class="text-[11px]"></ion-icon>
                   {{ order.uiState.label }}
                 </span>
 
                 <!-- Icono de ayuda interactivo -->
-                <ion-icon name="help-circle-outline" [id]="'status-trigger-' + order.id"
-                  class="text-slate-400 hover:text-slate-600 active:text-slate-800 transition-colors text-base cursor-pointer">
-                </ion-icon>
+                <button type="button" [id]="'status-trigger-' + order.id" aria-label="¿Qué significa este estado?"
+                  class="-m-3 p-3 min-w-[44px] min-h-[44px] flex items-center justify-center bg-transparent border-0 text-ink-faint active:text-ink transition-colors">
+                  <ion-icon name="help-circle-outline" class="text-base"></ion-icon>
+                </button>
 
                 <!-- Popover con explicación breve -->
                 <ion-popover [trigger]="'status-trigger-' + order.id" triggerAction="click"
-                  class="[--background:#ffffff] [--box-shadow:0_4px_16px_rgba(0,0,0,0.08)] [--border-radius:12px]">
+                  class="[--background:var(--color-surface)] [--box-shadow:0_4px_16px_rgba(0,0,0,0.08)] [--border-radius:12px]">
                   <ng-template>
-                    <div class="p-3 text-[11px] text-[#002d4b] leading-normal max-w-[240px]">
+                    <div class="p-3 text-[11px] text-navy leading-normal max-w-[240px]">
                       <strong>{{ order.uiState.popoverTitle }}</strong>: {{ order.uiState.popoverText }}
                     </div>
                   </ng-template>
@@ -134,11 +146,11 @@
 
           <!-- Detalle de Precios -->
           <div class="flex justify-between items-center pt-1.5 text-xs">
-            <span class="text-slate-400 font-bold uppercase tracking-wider text-[9px]">Total facturado</span>
+            <span class="text-ink-faint font-bold uppercase tracking-wider text-[11px]">Total facturado</span>
             <div class="flex items-baseline gap-1.5">
-              <span class="text-[10px] text-slate-400 font-semibold">({{ order.quantity }} x {{ order.unit_price |
+              <span class="text-[11px] text-ink-faint font-semibold">({{ order.quantity }} x {{ order.unit_price |
                 currency:'ARS':'symbol-narrow':'1.2-2' }})</span>
-              <span class="font-black text-[#002d4b] text-base">
+              <span class="font-black text-navy text-base">
                 {{ (order.unit_price * order.quantity) | currency:'ARS':'symbol-narrow':'1.2-2' }}
               </span>
             </div>
@@ -155,51 +167,55 @@
 
   <!-- Modal de Credencial QR de Retiro (Premium Sheet Layout) -->
   <ion-modal [isOpen]="qrModalOpen" (didDismiss)="closeQrModal()" [initialBreakpoint]="0.85" [breakpoints]="[0, 0.85]"
-    [handle]="true" class="[--border-radius:24px]">
+    [handle]="true" class="withdrawal-modal [--border-radius:24px]">
     <ng-template>
       <ion-header class="ion-no-border">
-        <ion-toolbar class="[--background:#ffffff] [--color:#002d4b] px-2">
+        <ion-toolbar class="[--background:var(--color-surface)] [--color:var(--color-navy)] px-2">
           <ion-buttons slot="start">
             <ion-button (click)="closeQrModal()" title="Cerrar">
               <ion-icon slot="icon-only" name="close-outline" class="text-xl"></ion-icon>
             </ion-button>
           </ion-buttons>
-          <ion-title class="text-[#002d4b] font-extrabold text-sm text-center">Credencial de Retiro</ion-title>
+          <ion-title class="text-navy font-extrabold text-sm text-center">Credencial de Retiro</ion-title>
           <div slot="end" class="w-12"></div>
         </ion-toolbar>
       </ion-header>
 
-      <ion-content class="ion-padding [--background:#ffffff]">
+      <ion-content class="ion-padding [--background:var(--color-surface)]">
         @if (withdrawalSession()) {
-        <div class="max-w-[450px] mx-auto py-2 px-1 flex flex-col items-center gap-4 text-center">
+        <div class="max-w-[450px] md:max-w-none mx-auto py-2 px-1 flex flex-col items-center gap-4 text-center md:grid md:grid-cols-2 md:gap-8 md:items-center">
 
+          <div class="flex flex-col items-center gap-4">
           <!-- PIN OTP en Grande -->
           <div class="flex flex-col items-center gap-1">
-            <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">PIN de Retiro (6 dígitos)</div>
+            <div class="text-[11px] text-ink-faint font-bold uppercase tracking-wider">PIN de Retiro (6 dígitos)</div>
             <div
-              class="text-4xl font-black text-[#006b4d] tracking-widest bg-slate-50 border border-slate-100 rounded-2xl px-5 py-2 mt-1 shadow-inner select-all">
+              class="text-4xl font-black text-brand tracking-widest bg-canvas border border-line rounded-2xl px-5 py-2 mt-1 shadow-inner select-all">
               {{ withdrawalSession().otp }}
             </div>
-            <div class="text-[10px] text-slate-500 font-medium mt-1">Válido por 10 minutos. No se incluye en el QR: dictalo en voz alta al coordinador al retirar.
+            <div class="text-[11px] text-ink-faint font-medium mt-1">Válido por 10 minutos. No se incluye en el QR: dictalo en voz alta al coordinador al retirar.
             </div>
           </div>
 
           <!-- Código QR Generado Localmente -->
           <div
-            class="w-[200px] h-[200px] bg-white border border-slate-200/60 rounded-3xl flex items-center justify-center p-3.5 shadow-sm">
+            class="w-[200px] h-[200px] bg-surface border border-line/60 rounded-3xl flex items-center justify-center p-3.5 shadow-sm">
             <qrcode [qrdata]="qrPayload()" [width]="180" [errorCorrectionLevel]="'M'"></qrcode>
           </div>
 
+          </div>
+
+          <div class="flex flex-col items-center gap-4 w-full">
           <!-- Listado de Productos Consolidado -->
           <div class="w-full max-w-[320px] text-left">
-            <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Productos a retirar:</div>
+            <div class="text-[11px] text-ink-faint font-bold uppercase tracking-wider mb-2">Productos a retirar:</div>
             <div
-              class="flex flex-col gap-2 bg-slate-50 border border-slate-100 rounded-2xl p-3 max-h-[150px] overflow-y-auto">
+              class="flex flex-col gap-2 bg-canvas border border-line rounded-2xl p-3 max-h-[150px] overflow-y-auto">
               @for (item of withdrawalSession().orders; track item.id) {
               <div class="flex justify-between items-center text-xs">
-                <span class="font-semibold text-[#002d4b] truncate max-w-[200px]">{{ formatProductName(item.productName)
+                <span class="font-semibold text-navy truncate max-w-[200px]">{{ formatProductName(item.productName)
                   }}</span>
-                <span class="text-[#006b4d] font-bold">x{{ item.quantity }}</span>
+                <span class="text-brand font-bold">x{{ item.quantity }}</span>
               </div>
               }
             </div>
@@ -207,12 +223,13 @@
 
           <!-- Indicaciones de Retiro -->
           <div
-            class="bg-emerald-50 text-[#15803d] rounded-2xl p-3 border border-emerald-100/80 text-xs leading-relaxed max-w-[320px] w-full text-center">
+            class="bg-brand-soft text-brand rounded-2xl p-3 border border-brand/20 text-xs leading-relaxed max-w-[320px] w-full text-center">
             <div class="font-bold mb-1">Presentá el QR o dictá el PIN en tu Nodo:</div>
             <div
-              class="font-medium text-[11px] text-[#166534] bg-white/60 p-2 rounded-xl mt-1.5 border border-emerald-100/30">
+              class="font-medium text-[11px] text-brand-deep bg-white/60 p-2 rounded-xl mt-1.5 border border-brand/20">
               Nodo: <strong>{{ withdrawalSession().orders[0]?.nodeName }}</strong>
             </div>
+          </div>
           </div>
         </div>
         }

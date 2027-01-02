@@ -5,8 +5,6 @@ import {
   IonCard,
   IonIcon,
   IonSpinner,
-  IonItem,
-  IonLabel,
   IonHeader
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -37,8 +35,6 @@ import { HeaderComponent } from '../../../core/components/header/header.componen
     IonCard,
     IonIcon,
     IonSpinner,
-    IonItem,
-    IonLabel,
     IonHeader,
     HeaderComponent,
   ],
@@ -119,6 +115,10 @@ export class NodoDashboardPage implements OnInit {
 
   navegarA(route: string) {
     this.router.navigate([route]);
+  }
+
+  verLogistica(tab: 'shipping' | 'pickup'): void {
+    this.router.navigate(['/nodo/logistica'], { queryParams: { tab } });
   }
 }
 

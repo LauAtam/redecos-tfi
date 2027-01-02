@@ -2,31 +2,31 @@
   <app-header title="Mi Perfil" defaultHref="/admin/dashboard"></app-header>
 </ion-header>
 
-<ion-content class="[--background:#f8fafc] ion-padding">
+<ion-content class="[--background:var(--color-canvas)] ion-padding">
   <div class="max-w-xl mx-auto py-6 px-2">
 
     <div class="redeco-card p-6 flex flex-col items-center gap-5">
       <div
-        class="flex items-center justify-center w-24 h-24 rounded-full bg-slate-100 text-[#002d4b] border-2 border-[#006b4d]">
+        class="flex items-center justify-center w-24 h-24 rounded-full bg-surface-muted text-navy border-2 border-brand">
         <ion-icon name="person-outline" class="text-5xl"></ion-icon>
       </div>
 
       <div class="w-full text-center">
-        <h2 class="m-0 text-xl font-bold text-[#002d4b]">{{ adminName() }}</h2>
-        <span class="inline-block px-3 py-1 text-xs font-bold text-[#006b4d] bg-emerald-50 border border-emerald-200 rounded-full mt-2">
+        <h2 class="m-0 text-xl font-bold text-navy">{{ adminName() }}</h2>
+        <span class="inline-block px-3 py-1 text-xs font-bold text-brand bg-brand-soft border border-brand/20 rounded-full mt-2">
           {{ adminRoleLabel() }}
         </span>
       </div>
 
-      <div class="w-full border-t border-slate-200 pt-4 flex flex-col gap-3">
+      <div class="w-full border-t border-line pt-4 flex flex-col gap-3">
         <ion-item lines="none" class="[--background:transparent] [--padding-start:0] [--inner-padding-end:0]">
           <div slot="start"
-            class="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-600 mr-3">
+            class="flex items-center justify-center w-10 h-10 rounded-lg bg-surface-muted text-ink-soft mr-3">
             <ion-icon name="mail-outline" class="text-xl"></ion-icon>
           </div>
           <ion-label>
-            <p class="text-xs text-slate-600 m-0 font-medium">Correo Electrónico</p>
-            <h3 class="text-sm font-semibold text-[#002d4b] m-0 mt-0.5 break-all">
+            <p class="text-xs text-ink-soft m-0 font-medium">Correo Electrónico</p>
+            <h3 class="text-sm font-semibold text-navy m-0 mt-0.5 break-all">
               {{ adminEmail() || 'No disponible' }}
             </h3>
           </ion-label>
@@ -34,25 +34,25 @@
 
         <ion-item lines="none" class="[--background:transparent] [--padding-start:0] [--inner-padding-end:0]">
           <div slot="start"
-            class="flex items-center justify-center w-10 h-10 rounded-lg bg-slate-100 text-slate-600 mr-3">
+            class="flex items-center justify-center w-10 h-10 rounded-lg bg-surface-muted text-ink-soft mr-3">
             <ion-icon name="shield-checkmark-outline" class="text-xl"></ion-icon>
           </div>
           <ion-label>
-            <p class="text-xs text-slate-600 m-0 font-medium">Rol del Sistema</p>
-            <h3 class="text-sm font-semibold text-[#002d4b] m-0 mt-0.5">{{ adminRoleLabel() }}</h3>
+            <p class="text-xs text-ink-soft m-0 font-medium">Rol del Sistema</p>
+            <h3 class="text-sm font-semibold text-navy m-0 mt-0.5">{{ adminRoleLabel() }}</h3>
           </ion-label>
         </ion-item>
       </div>
 
       <div class="w-full flex flex-col gap-3 mt-2">
         <ion-button expand="block" fill="outline"
-          class="[--color:#006b4d] [--border-color:#006b4d] [--border-radius:12px] min-h-[48px] w-full font-bold normal-case m-0"
+          class="[--color:var(--color-brand)] [--border-color:var(--color-brand)] [--border-radius:12px] min-h-[48px] w-full font-bold normal-case m-0"
           (click)="goToClientView()">
           <ion-icon slot="start" name="storefront-outline"></ion-icon>
           Ir a vista de cliente
         </ion-button>
 
-        <ion-button expand="block" color="danger" [disabled]="isLoggingOut()"
+        <ion-button expand="block" fill="outline" color="danger" [disabled]="isLoggingOut()"
           class="[--border-radius:12px] min-h-[48px] w-full font-bold normal-case m-0"
           (click)="logout()">
           @if (isLoggingOut()) {

@@ -21,7 +21,9 @@ import {
 } from 'ionicons/icons';
 import { AppFacadeService } from '../../../app-facade.service';
 import { Chart } from 'chart.js/auto';
+import { configureChartDefaults } from '../../../core/utils/chart-defaults.util';
 import { HeaderComponent } from '../../../core/components/header/header.component';
+import { brandColor, withAlpha } from '../../../core/utils/brand-colors.util';
 
 @Component({
   selector: 'app-nodo-estadisticas',
@@ -59,6 +61,7 @@ export class NodoEstadisticasPage implements OnInit {
   private topProductsChart: Chart | undefined;
 
   constructor() {
+    configureChartDefaults();
     addIcons({
       arrowBackOutline,
       cashOutline,
@@ -120,13 +123,13 @@ export class NodoEstadisticasPage implements OnInit {
               {
                 label: 'Mis Comisiones ($)',
                 data: chartsData.earnings.commissionData,
-                backgroundColor: '#006b4d',
+                backgroundColor: brandColor('brand'),
                 borderRadius: 6,
               },
               {
                 label: 'Ventas Totales ($)',
                 data: chartsData.earnings.salesData,
-                backgroundColor: '#002d4b',
+                backgroundColor: brandColor('navy'),
                 borderRadius: 6,
               }
             ]
@@ -161,7 +164,12 @@ export class NodoEstadisticasPage implements OnInit {
             labels: chartsData.logistics.labels,
             datasets: [{
               data: chartsData.logistics.data,
-              backgroundColor: ['#004b7c', '#b25e00', '#6b21a8', '#006b4d'],
+              backgroundColor: [
+                brandColor('navy'),
+                brandColor('brand'),
+                brandColor('ink-faint'),
+                withAlpha(brandColor('brand'), 0.45),
+              ],
               borderWidth: 1,
             }]
           },
@@ -192,7 +200,7 @@ export class NodoEstadisticasPage implements OnInit {
             datasets: [{
               label: 'Cantidad entregada',
               data: chartsData.topProducts.data,
-              backgroundColor: '#3b82f6',
+              backgroundColor: brandColor('brand'),
               borderRadius: 4,
             }]
           },

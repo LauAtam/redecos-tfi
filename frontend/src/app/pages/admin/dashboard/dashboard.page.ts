@@ -18,6 +18,8 @@ import {
   refreshOutline,
 } from 'ionicons/icons';
 import { Chart } from 'chart.js/auto';
+import { configureChartDefaults } from '../../../core/utils/chart-defaults.util';
+import { brandColor } from '../../../core/utils/brand-colors.util';
 import { AppFacadeService } from '../../../app-facade.service';
 import { HeaderComponent } from '../../../core/components/header/header.component';
 import { EmptyStateComponent } from '../../../core/components/empty-state/empty-state.component';
@@ -68,6 +70,7 @@ export class DashboardPage implements OnInit, OnDestroy {
   private readonly navCtrl = inject(NavController);
 
   constructor() {
+    configureChartDefaults();
     addIcons({
       businessOutline,
       cubeOutline,
@@ -177,13 +180,13 @@ export class DashboardPage implements OnInit, OnDestroy {
               {
                 label: 'Comisiones de la Red ($)',
                 data: chartsData.earnings.commissionData,
-                backgroundColor: '#006b4d',
+                backgroundColor: brandColor('brand'),
                 borderRadius: 6,
               },
               {
                 label: 'Ventas Totales ($)',
                 data: chartsData.earnings.salesData,
-                backgroundColor: '#002d4b',
+                backgroundColor: brandColor('navy'),
                 borderRadius: 6,
               },
             ],
@@ -219,7 +222,7 @@ export class DashboardPage implements OnInit, OnDestroy {
               {
                 label: 'Ventas por Nodo ($)',
                 data: chartsData.nodeRanking.data,
-                backgroundColor: '#002d4b',
+                backgroundColor: brandColor('navy'),
                 borderRadius: 6,
               },
             ],
@@ -256,7 +259,7 @@ export class DashboardPage implements OnInit, OnDestroy {
             datasets: [
               {
                 data: chartsData.consolidationSuccess.data,
-                backgroundColor: ['#0ea5e9', '#006b4d', '#dc2626'],
+                backgroundColor: [brandColor('navy'), brandColor('brand'), brandColor('danger')],
                 borderWidth: 1,
               },
             ],

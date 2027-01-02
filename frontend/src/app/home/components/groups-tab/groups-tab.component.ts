@@ -1,11 +1,13 @@
 import { Component, OnInit, OnChanges, SimpleChanges, Input, inject, signal } from '@angular/core';
 import { CurrencyPipe } from '@angular/common';
-import { RouterModule } from '@angular/router';
-import { IonIcon, IonSpinner } from '@ionic/angular/standalone';
+import { Router, RouterModule } from '@angular/router';
+import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { swapHorizontalOutline, chevronForwardOutline } from 'ionicons/icons';
+import { groupDeadline, GroupDeadline } from '../../../core/utils/group-deadline.util';
 import { AppFacadeService } from '../../../app-facade.service';
 import { Nodo, Producto, BuyGroup } from '../../../core/models/auth.models';
+import { EmptyStateComponent } from '../../../core/components/empty-state/empty-state.component';
 import { ProductModalComponent } from '../../../core/components/product-modal/product-modal.component';
 
 @Component({
@@ -17,8 +19,8 @@ import { ProductModalComponent } from '../../../core/components/product-modal/pr
     CurrencyPipe,
     RouterModule,
     IonIcon,
-    IonSpinner,
-    ProductModalComponent
+    ProductModalComponent,
+    EmptyStateComponent
   ],
   providers: [CurrencyPipe]
 })
@@ -50,6 +52,7 @@ export class GroupsTabComponent implements OnInit, OnChanges {
   @Input() isLoadingNode = false;
 
   private appFacadeService = inject(AppFacadeService);
+  private router = inject(Router);
 
   activeGroups: BuyGroup[] = [];
   isLoadingGroups = false;
@@ -84,17 +87,16 @@ export class GroupsTabComponent implements OnInit, OnChanges {
     }
   }
 
-  getRemainingTimeText(createdAt: string): string {
-    const now = new Date();
-    const midnight = new Date(now);
-    midnight.setHours(23, 59, 59, 999);
-    const diffMs = midnight.getTime() - now.getTime();
+  goToCatalog(): void {
+    this.router.navigate(['/cliente/home'], { queryParams: { tab: 'products' } });
+  }
 
-    if (diffMs <= 0) return 'Cierra ahora';
+  getRemainingTimeText(_createdAt?: string): string {
+    return groupDeadline().label;
+  }
 
-    const hours = Math.floor(diffMs / (1000 * 60 * 60));
-    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-    return `Cierra en ${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} Hs`;
+  deadline(): GroupDeadline {
+    return groupDeadline();
   }
 
   formatProductName(name: string | undefined): string {

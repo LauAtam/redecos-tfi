@@ -1,21 +1,21 @@
 <!-- Banner del Punto de Retiro Activo (Compacto y Horizontal) -->
 @if (!isLoadingNode && activeNode) {
 <div routerLink="/cliente/seleccionar-nodo" (click)="blurActiveElement()"
-  class="flex items-center justify-between bg-slate-50 border border-slate-100 rounded-xl px-3 py-2 mb-4 active:bg-slate-100 transition-all cursor-pointer shadow-sm">
+  class="flex items-center justify-between bg-canvas border border-line rounded-xl px-3 py-2 mb-4 active:bg-surface-muted transition-all cursor-pointer shadow-sm">
   <div class="flex items-center gap-2 min-w-0">
-    <div class="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center text-[#006b4d] shrink-0">
+    <div class="w-7 h-7 rounded-lg bg-brand-soft flex items-center justify-center text-brand shrink-0">
       <ion-icon name="swap-horizontal-outline" class="text-sm"></ion-icon>
     </div>
     <div class="min-w-0">
-      <span class="text-[9px] text-[#64748b] font-bold uppercase tracking-wider block leading-none mb-0.5">Punto de
+      <span class="text-[11px] text-ink-faint font-bold uppercase tracking-wider block leading-none mb-0.5">Punto de
         Retiro</span>
-      <div class="text-xs font-semibold text-[#002d4b] truncate leading-tight">
-        {{ activeNode.name }} <span class="text-[10px] text-slate-400 font-normal ml-1">— {{ activeNode.address
+      <div class="text-xs font-semibold text-navy truncate leading-tight">
+        {{ activeNode.name }} <span class="text-[11px] text-ink-faint font-normal ml-1">— {{ activeNode.address
           }}</span>
       </div>
     </div>
   </div>
-  <div class="flex items-center text-slate-400 shrink-0 ml-2">
+  <div class="flex items-center text-ink-faint shrink-0 ml-2">
     <ion-icon name="chevron-forward-outline" class="text-xs"></ion-icon>
   </div>
 </div>
@@ -24,18 +24,18 @@
 <!-- Advertencia si no hay nodo seleccionado (Compacto y Rojo) -->
 @if (!isLoadingNode && !activeNode) {
 <div routerLink="/cliente/seleccionar-nodo" (click)="blurActiveElement()"
-  class="flex items-center justify-between bg-red-50 border border-red-100 rounded-xl px-3 py-2.5 mb-4 active:bg-red-100 transition-all cursor-pointer shadow-sm">
+  class="flex items-center justify-between bg-danger-soft border border-danger-line rounded-xl px-3 py-2.5 mb-4 active:bg-danger-line transition-all cursor-pointer shadow-sm">
   <div class="flex items-center gap-2 min-w-0">
-    <div class="w-7 h-7 rounded-lg bg-red-100 flex items-center justify-center text-red-600 shrink-0">
+    <div class="w-7 h-7 rounded-lg bg-danger-line flex items-center justify-center text-danger shrink-0">
       <ion-icon name="swap-horizontal-outline" class="text-sm"></ion-icon>
     </div>
     <div class="min-w-0">
-      <span class="text-xs font-bold text-red-700 block leading-tight">Sin Punto de Retiro</span>
-      <p class="m-0 text-[10px] text-red-600 truncate leading-tight">Toca aquí para seleccionar tu punto de distribución
+      <span class="text-xs font-bold text-danger-deep block leading-tight">Sin Punto de Retiro</span>
+      <p class="m-0 text-[11px] text-danger truncate leading-tight">Toca aquí para seleccionar tu punto de distribución
         preferido.</p>
     </div>
   </div>
-  <div class="flex items-center text-red-400 shrink-0 ml-2">
+  <div class="flex items-center text-danger shrink-0 ml-2">
     <ion-icon name="chevron-forward-outline" class="text-xs"></ion-icon>
   </div>
 </div>
@@ -43,19 +43,28 @@
 
 <!-- Spinner -->
 @if (isLoadingProducts || isLoadingNode || isLoadingGroups) {
-<div class="flex flex-col items-center justify-center py-12 text-slate-500 gap-2">
-  <ion-spinner name="crescent" class="[--color:#006b4d] w-10 h-10"></ion-spinner>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3" role="status" aria-label="Cargando grupos">
+  @for (n of [1, 2, 3]; track n) {
+  <div class="bg-surface rounded-xl border border-line p-3 flex gap-3 motion-safe:animate-pulse" aria-hidden="true">
+    <div class="w-16 h-16 rounded-lg bg-surface-muted shrink-0"></div>
+    <div class="flex-1 flex flex-col gap-2 justify-center">
+      <div class="h-3 w-3/5 rounded bg-surface-muted"></div>
+      <div class="h-2 w-full rounded-full bg-surface-muted"></div>
+      <div class="h-3 w-2/5 rounded bg-surface-muted ml-auto"></div>
+    </div>
+  </div>
+  }
 </div>
 } @else {
 <!-- Lista de Grupos Activos -->
 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
   @for (group of activeGroups; track group.id) {
   <div (click)="group.product ? openProductModal(group.product) : null"
-    class="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col pt-2.5 pb-3 px-3.5 active:bg-slate-50 hover:shadow-md transition-all cursor-pointer relative">
+    class="bg-surface rounded-xl border border-line shadow-sm overflow-hidden flex flex-col pt-2.5 pb-3 px-3.5 active:bg-canvas hover:shadow-md transition-all cursor-pointer relative">
 
     <div class="flex flex-col w-full gap-2">
       @if (group.product) {
-      <div class="font-bold text-xs text-[#002d4b] leading-tight m-0 line-clamp-2">
+      <div class="font-bold text-xs text-navy leading-tight m-0 line-clamp-2">
         {{ formatProductName(group.product.name) }}
       </div>
       }
@@ -63,8 +72,8 @@
       <div class="flex flex-row items-center gap-3">
         <!-- Miniatura del Producto -->
         <div
-          class="w-16 h-16 bg-slate-50 rounded-lg flex-shrink-0 flex items-center justify-center overflow-hidden border border-slate-100">
-          <img [src]="group.product?.image_url || 'assets/placeholder-product.png'"
+          class="w-16 h-16 bg-canvas rounded-lg flex-shrink-0 flex items-center justify-center overflow-hidden border border-line">
+          <img [src]="group.product?.image_url || 'assets/placeholder-product.svg'"
             [alt]="formatProductName(group.product?.name)" class="w-full h-full object-cover"
             onerror="this.src='https://placehold.co/100x100?text=Prod'" />
         </div>
@@ -72,15 +81,15 @@
         <!-- Progreso y Caducidad -->
         <div class="flex-grow flex flex-col gap-1.5 min-w-0">
           <div class="flex items-center gap-2">
-            <div class="flex-grow bg-slate-100 rounded-full h-1.5 overflow-hidden">
-              <div class="h-full bg-[#006b4d] transition-all" [style.width.%]="group.progress"></div>
+            <div class="flex-grow bg-surface-muted rounded-full h-1.5 overflow-hidden">
+              <div class="h-full bg-brand transition-all" [style.width.%]="group.progress"></div>
             </div>
-            <span class="font-bold text-[10px] text-[#006b4d] whitespace-nowrap">{{ group.unitsBought }}/{{
+            <span class="font-bold text-[11px] text-brand whitespace-nowrap">{{ group.unitsBought }}/{{
               group.product?.bulk_size }}</span>
           </div>
 
-          <div class="flex justify-end items-center text-[10px] text-slate-500">
-            <span class="px-2 py-0.5 rounded font-bold transition-colors bg-red-50 text-red-600">
+          <div class="flex justify-end items-center text-[11px] text-ink-faint">
+            <span class="px-2 py-0.5 rounded font-bold transition-colors" [class]="deadline().toneClass">
               {{ getRemainingTimeText(group.createdAt) }}
             </span>
           </div>
@@ -89,7 +98,7 @@
         <!-- Precio e Indicador -->
         <div class="flex flex-col items-end justify-center shrink-0 min-w-[70px]">
           @if (group.product) {
-          <span class="font-extrabold text-sm text-[#006b4d]">
+          <span class="font-extrabold text-sm text-brand">
             {{ group.product.price | currency:'ARS':'symbol-narrow':'1.2-2' }}
           </span>
           }
@@ -99,8 +108,11 @@
     </div>
   </div>
   } @empty {
-  <div class="text-center py-12 text-slate-500 text-sm bg-white rounded-2xl border border-slate-100 p-4 shadow-sm">
-    <p>No hay compras colectivas en curso en este momento.</p>
+  <div class="md:col-span-2">
+    <app-empty-state icon="people-outline" title="Todavía no hay compras colectivas"
+      description="Sé el primero en iniciar una: elegí un producto del catálogo y abrí un grupo en tu punto de retiro."
+      actionLabel="Explorar catálogo" actionIcon="storefront-outline" (action)="goToCatalog()">
+    </app-empty-state>
   </div>
   }
 </div>

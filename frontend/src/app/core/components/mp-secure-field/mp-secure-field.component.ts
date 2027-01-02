@@ -12,7 +12,7 @@ let nextFieldId = 0;
   standalone: true,
   template: `<div
     [id]="containerId"
-    class="w-full px-3 bg-white border border-slate-200 rounded-xl overflow-hidden"
+    class="w-full px-3 bg-surface border border-ink-faint rounded-xl overflow-hidden"
     [style.height.px]="height"
   ></div>`,
 })

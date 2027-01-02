@@ -3,59 +3,59 @@
   <ng-template>
     @if (nodo) {
     <ion-header class="ion-no-border">
-      <ion-toolbar class="[--background:#ffffff] [--color:#002d4b] border-b border-slate-200 font-bold px-2">
-        <ion-title class="text-[#002d4b] font-extrabold text-sm">Detalles del Nodo</ion-title>
+      <ion-toolbar class="[--background:var(--color-surface)] [--color:var(--color-navy)] border-b border-line font-bold px-2">
+        <ion-title class="text-navy font-extrabold text-sm">Detalles del Nodo</ion-title>
         <ion-buttons slot="end">
-          <ion-button (click)="closeModal()" aria-label="Cerrar detalles del nodo" class="[--color:#475569]">
+          <ion-button (click)="closeModal()" aria-label="Cerrar detalles del nodo" class="[--color:var(--color-ink-soft)]">
             <ion-icon slot="icon-only" name="close-outline" class="text-xl"></ion-icon>
           </ion-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
 
-    <ion-content class="ion-padding [--background:#f8fafc]">
+    <ion-content class="ion-padding [--background:var(--color-canvas)]">
       <div class="max-w-[500px] mx-auto py-1 pb-6 flex flex-col gap-4">
 
         <div class="redeco-card p-4 flex flex-col gap-3">
-          <div class="flex items-center gap-3 pb-3 border-b border-slate-200">
-            <div class="w-11 h-11 rounded-xl bg-emerald-50 text-[#006b4d] flex items-center justify-center shrink-0">
+          <div class="flex items-center gap-3 pb-3 border-b border-line">
+            <div class="w-11 h-11 rounded-xl bg-brand-soft text-brand flex items-center justify-center shrink-0">
               <ion-icon name="business-outline" class="text-xl"></ion-icon>
             </div>
             <div class="min-w-0">
-              <span class="text-xs font-semibold text-slate-600 uppercase tracking-wide block">Nombre del nodo</span>
-              <h2 class="m-0 text-base font-extrabold text-[#002d4b] leading-tight truncate">
+              <span class="text-xs font-semibold text-ink-soft uppercase tracking-wide block">Nombre del nodo</span>
+              <h2 class="m-0 text-base font-extrabold text-navy leading-tight truncate">
                 {{ nodo.name }}
               </h2>
             </div>
           </div>
 
           <div class="flex items-start gap-3">
-            <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+            <div class="w-8 h-8 rounded-lg bg-surface-muted text-ink-soft flex items-center justify-center shrink-0 mt-0.5">
               <ion-icon name="location-outline" class="text-base"></ion-icon>
             </div>
             <div class="flex flex-col min-w-0">
-              <span class="text-xs font-semibold text-slate-600">Dirección</span>
-              <span class="text-sm font-medium text-[#002d4b] leading-snug break-words">{{ nodo.address }}</span>
+              <span class="text-xs font-semibold text-ink-soft">Dirección</span>
+              <span class="text-sm font-medium text-navy leading-snug break-words">{{ nodo.address }}</span>
             </div>
           </div>
 
           <div class="flex items-start gap-3">
-            <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+            <div class="w-8 h-8 rounded-lg bg-surface-muted text-ink-soft flex items-center justify-center shrink-0 mt-0.5">
               <ion-icon name="person-outline" class="text-base"></ion-icon>
             </div>
             <div class="flex flex-col min-w-0">
-              <span class="text-xs font-semibold text-slate-600">Encargado del nodo</span>
-              <span class="text-sm font-medium text-[#002d4b] leading-snug truncate">{{ nodo.manager_name }}</span>
+              <span class="text-xs font-semibold text-ink-soft">Encargado del nodo</span>
+              <span class="text-sm font-medium text-navy leading-snug truncate">{{ nodo.manager_name }}</span>
             </div>
           </div>
 
           <div class="flex items-start gap-3">
-            <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+            <div class="w-8 h-8 rounded-lg bg-surface-muted text-ink-soft flex items-center justify-center shrink-0 mt-0.5">
               <ion-icon name="people-outline" class="text-base"></ion-icon>
             </div>
             <div class="flex flex-col min-w-0">
-              <span class="text-xs font-semibold text-slate-600">Vecinos adheridos</span>
-              <span class="text-sm font-medium text-[#002d4b] tabular-nums">{{ nodo.participants_count ?? 0 }} vecinos</span>
+              <span class="text-xs font-semibold text-ink-soft">Vecinos adheridos</span>
+              <span class="text-sm font-medium text-navy tabular-nums">{{ nodo.participants_count ?? 0 }} vecinos</span>
             </div>
           </div>
         </div>
@@ -64,14 +64,14 @@
 
         <div class="flex flex-col gap-2">
           <ion-button expand="block"
-            class="[--background:#006b4d] [--background-hover:#005e44] [--color:#ffffff] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 normal-case"
+            class="[--background:var(--color-brand)] [--background-hover:var(--color-brand-deep)] [--color:var(--color-surface)] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 normal-case"
             (click)="onEdit()">
             <ion-icon name="pencil-outline" slot="start" class="mr-1.5 text-base"></ion-icon>
             Editar Nodo
           </ion-button>
 
           <ion-button expand="block" fill="outline"
-            class="[--color:#dc2626] [--border-color:#fca5a5] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 normal-case"
+            class="[--color:var(--color-danger)] [--border-color:var(--color-danger-line)] [--border-radius:12px] font-bold text-xs min-h-[44px] m-0 normal-case"
             (click)="onDelete()">
             <ion-icon name="trash-outline" slot="start" class="mr-1.5 text-base"></ion-icon>
             Eliminar Nodo

@@ -37,6 +37,7 @@ describe('HomePage', () => {
 
     mockAppFacadeService = {
       currentUser$: currentUserSubject.asObservable(),
+      getMyOrders: jasmine.createSpy('getMyOrders').and.resolveTo({ data: [], error: null }),
       currentUser: signal(getMockProfile()),
       userRole: signal('CLIENTE'),
       currentUserValue: getMockProfile(),
@@ -136,4 +137,23 @@ describe('HomePage', () => {
     expect(mockAppFacadeService.logout).toHaveBeenCalled();
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
   }));
+
+  it('exposes the three sections and switches tab from the desktop nav', () => {
+    expect(component.navItems.map((item) => item.tab)).toEqual(['products', 'groups', 'config']);
+    const navButtons = fixture.nativeElement.querySelectorAll('nav[aria-label="Secciones"] button');
+    expect(navButtons.length).toBe(3);
+
+    (navButtons[1] as HTMLButtonElement).click();
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParams: { tab: 'groups' } }),
+    );
+
+    component.currentTab.set('groups');
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('nav[aria-label="Secciones"] [aria-current="page"]').textContent,
+    ).toContain('Grupos');
+  });
 });

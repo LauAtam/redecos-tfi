@@ -1,0 +1,15 @@
+/* Solo para `ng serve --configuration mock` (ver src/dev-mocks). No se usa en builds de producción. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/app-mock",
+    "types": []
+  },
+  "files": [
+    "src/main.mock.ts",
+    "src/polyfills.ts"
+  ],
+  "include": [
+    "src/**/*.d.ts"
+  ]
+}

@@ -75,7 +75,8 @@ Adoptamos el estándar de **Conventional Commits** en español con prefijos téc
 ---
 
 ## 6. Integración con Mercado Pago
-* **Entorno Productivo y Protecciones**: No se utiliza el Sandbox de Mercado Pago por inestabilidad del entorno de pruebas externo; sin embargo, en entornos locales/testing (`NODE_ENV !== 'production'`) se permite `BYPASS_PAYMENTS=true`. En `NODE_ENV=production`, `MercadoPagoService` falla cerrado si falta `MERCADO_PAGO_ACCESS_TOKEN`, si empieza con `MOCK_` o si `BYPASS_PAYMENTS=true`. Todo request externo usa timeout (`15s`) y clave `X-Idempotency-Key` determinística.
+* **Sandbox y Pruebas**: Se utiliza el Sandbox de Mercado Pago (credenciales y usuarios de prueba) en desarrollo y testing; la integración está homologada al 100/100 con él. En entornos locales/testing (`NODE_ENV !== 'production'`) también se permite `BYPASS_PAYMENTS=true`. Los webhooks no se prueban contra Render: si se necesitan en local, se expone el puerto del backend con un túnel (ngrok o Cloudflare Tunnel) y se configura esa URL en la aplicación de prueba de Mercado Pago.
+* **Entorno Productivo y Protecciones**: En `NODE_ENV=production`, `MercadoPagoService` falla cerrado si falta `MERCADO_PAGO_ACCESS_TOKEN`, si empieza con `MOCK_` o si `BYPASS_PAYMENTS=true`. Todo request externo usa timeout (`15s`) y clave `X-Idempotency-Key` determinística.
 
 ---
 
@@ -83,3 +84,14 @@ Adoptamos el estándar de **Conventional Commits** en español con prefijos téc
 * **Nombre Oficial**: El nombre exclusivo de la plataforma y del proyecto es **Redeco** (en singular, nunca agregar una `'s'` final).
 * **Significado**: **Redeco – Red de compras comunitarias**.
 * **Regla Estricta**: Prohibido usar plurales o variantes con `'s'` final sobre la marca en código, UI, plantillas, correos o documentación; usar siempre **Redeco**.
+
+---
+
+## 8. Delegación a subagentes y ahorro de tokens
+* **Sesión principal (Sonnet) como orquestadora**: delegar según el tipo de tarea usando los agentes de `.claude/agents/`:
+  * `explorer` (haiku): exploración amplia, búsquedas y mapeo de código (solo lectura).
+  * `implementer` (sonnet): implementación con alcance y plan ya definidos.
+  * `auditor` (opus): revisión de seguridad, pagos, RLS y concurrencia; usar solo en cambios críticos.
+* Delegar únicamente exploración amplia o trabajo mecánico voluminoso; las tareas chicas se resuelven inline (cada subagente recarga contexto).
+* Para preguntas estructurales, consultar primero CodeGraph (`.codegraph/`) antes de usar Grep/Read masivos.
+* No leer lockfiles, PDFs ni `supabase/prod_schema_crudo.sql` (bloqueados en `.claude/settings.json`).

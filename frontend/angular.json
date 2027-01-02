@@ -78,6 +78,14 @@
               "sourceMap": true,
               "namedChunks": true
             },
+            "mock": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "namedChunks": true,
+              "browser": "src/main.mock.ts",
+              "tsConfig": "tsconfig.app.mock.json"
+            },
             "ci": {
               "progress": false
             }
@@ -92,6 +100,9 @@
             },
             "development": {
               "buildTarget": "app:build:development"
+            },
+            "mock": {
+              "buildTarget": "app:build:mock"
             },
             "ci": {
               "progress": false
