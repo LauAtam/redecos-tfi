@@ -1,8 +1,7 @@
 name: CI Pipeline - Redeco
 
+# Solo corre en PRs hacia main (ahorro de minutos). Las PRs hacia develop se validan con checks locales.
 on:
-  push:
-    branches: [main, "feat/**", "fix/**"]
   pull_request:
     branches: [main]
 
